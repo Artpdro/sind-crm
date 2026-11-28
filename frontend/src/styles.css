@@ -152,3 +152,12 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 14px 0; }
 .tile span { color: #52606d; font-size: .85rem; }
 .item-ativ { padding: 8px 0; border-bottom: 1px solid var(--line); list-style: none; }
 .pontinho { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
+
+/* Consulta de situação cadastral na Receita Federal */
+.receita { margin: 16px 0; }
+.receita-topo { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.receita-topo h2 { margin: 0; }
+.sit-badge { display: inline-block; margin: 14px 0 4px; padding: 6px 18px; border-radius: 999px; color: #fff; font-size: 1.1rem; font-weight: 700; letter-spacing: .06em; }
+.sit-ativa { background: #15803d; } .sit-inapta { background: #b45309; } .sit-inativa { background: #b42318; } .sit-desconhecida { background: #6b7280; }
+.receita-dados { margin-top: 12px; }
+@media (min-width: 700px) { .receita-dados { grid-template-columns: 180px 1fr; } }

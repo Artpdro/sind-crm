@@ -34,6 +34,11 @@ def _banco_novo(tmp_path):
     get_settings().pdf_mapa_ruas = False  # testes nunca acessam a internet; os de mapa de ruas ligam e usam um servidor falso
     from app.modules.geocoding import cnefe as _cn
     _cn.limpar_cache()
+    from app.modules.receita import client as _rc
+
+    def _sem_internet(*a, **k):
+        raise OSError("testes não acessam a internet")
+    _rc._instancia = _rc.ConsultaReceita(abrir=_sem_internet)  # testes que precisam trocam por um servidor falso
     init_db(get_engine())
     yield
     get_engine().dispose()
