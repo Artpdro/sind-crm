@@ -67,6 +67,12 @@ cd ../frontend && npm audit
 - Pesquisa: **rua** = "contém" (sem acentos/maiúsculas); **bairro** e **cidade** = igualdade exata; **número** "100" também acha 100A, 100-B e 100/102; pares/ímpares usam o número-base, e **S/N, Fundos etc. ficam de fora** (o mapa informa quantas). Lista, contador e mapa usam os mesmos filtros.
 - Segurança: o endereço de empresas só vai como parâmetro codificado da consulta; destino fixo e validado (bloqueia localhost/redes internas/metadados, não segue redirecionamentos); popup do mapa montado sem HTML (anti-XSS).
 
+## Consulta de situação cadastral na Receita Federal (aba Consultar)
+- Ao pesquisar um CNPJ, o sistema mostra a **situação cadastral na Receita Federal** — **ATIVA**, **INAPTA** ou **INATIVA** (baixada, suspensa ou nula; a situação oficial também aparece) — com razão social, data e motivo da situação, município e data de abertura; e, logo abaixo, se a empresa está cadastrada no sistema (com atalho para cadastrar já preenchendo nome e nome fantasia).
+- O site oficial da Receita exige captcha e não tem API pública gratuita; a consulta usa espelhos públicos dos **dados abertos do CNPJ** da Receita, nesta ordem: BrasilAPI → ReceitaWS → CNPJ.ws (se um falhar ou estiver no limite, tenta o próximo). Os dados abertos são atualizados pela Receita periodicamente, então uma mudança muito recente pode demorar a aparecer.
+- Precisa de internet. Limite de 20 consultas por minuto por usuário; a mesma consulta fica 10 min em cache (botão **Consultar novamente** ignora o cache). Desligue com `RECEITA_CONSULTA=false`; ordem dos serviços em `RECEITA_PROVEDORES`.
+- Segurança: destinos fixos (só https, bloqueia rede interna, não segue redirecionamentos), CNPJ validado (dígito verificador) antes de sair, resposta com tamanho limitado; nada é gravado no banco.
+
 ## Segurança e operação (Fase 6)
 Leia **`docs/SEGURANCA.md`**: modelo de ameaças, mapa de controles com os testes que os provam, riscos que continuam, roteiro de DAST e checklist de produção. Backup: `python -m scripts.backup --manter 14` (funciona com o sistema ligado; restaurar = parar o servidor e copiar o arquivo por cima de `data/sindnorte.db`).
 

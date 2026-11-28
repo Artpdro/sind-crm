@@ -12,7 +12,7 @@ const TEXTO: [string, string, string?][] = [["nome", "Nome da Empresa *"], ["nom
 
 export default function EmpresaForm() {
   const { id } = useParams(); const nav = useNavigate(); const [sp] = useSearchParams();
-  const [f, setF] = useState<F>({ ...VAZIO, cnpj: sp.get("cnpj") ?? "" });
+  const [f, setF] = useState<F>({ ...VAZIO, cnpj: sp.get("cnpj") ?? "", nome: sp.get("nome") ?? "", nome_fantasia: sp.get("nome_fantasia") ?? "" });
   const [cats, setCats] = useState<number[]>([]); const [campos, setCampos] = useState<Record<string, string | boolean>>({});
   const [version, setVersion] = useState(0); const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
   const [L, setL] = useState<{ sit: Opcao[]; porte: Opcao[]; tipo: Opcao[]; cat: Opcao[]; campos: Campo[] }>({ sit: [], porte: [], tipo: [], cat: [], campos: [] });
