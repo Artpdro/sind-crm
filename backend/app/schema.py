@@ -310,7 +310,40 @@ INSERT INTO schema_migrations (version) VALUES (5);
 COMMIT;
 """
 
-MIGRACOES = [(1, SCHEMA_SQL), (2, SCHEMA_V2_SQL), (3, SCHEMA_V3_SQL), (4, SCHEMA_V4_SQL), (5, SCHEMA_V5_SQL)]
+SCHEMA_V6_SQL = """
+BEGIN;
+-- Situação cadastral e porte na Receita Federal, verificados automaticamente em segundo plano (cadastro e importação).
+ALTER TABLE empresas ADD COLUMN receita_status TEXT NOT NULL DEFAULT 'pendente'
+    CHECK (receita_status IN ('pendente','ok','nao_encontrado','sem_cnpj','erro'));
+ALTER TABLE empresas ADD COLUMN receita_classificacao TEXT
+    CHECK (receita_classificacao IS NULL OR receita_classificacao IN ('ativa','inapta','inativa','desconhecida'));
+ALTER TABLE empresas ADD COLUMN receita_situacao TEXT CHECK (length(receita_situacao) <= 40);
+ALTER TABLE empresas ADD COLUMN receita_data_situacao TEXT CHECK (length(receita_data_situacao) <= 10);
+ALTER TABLE empresas ADD COLUMN receita_motivo TEXT CHECK (length(receita_motivo) <= 300);
+ALTER TABLE empresas ADD COLUMN receita_porte TEXT CHECK (length(receita_porte) <= 40);
+ALTER TABLE empresas ADD COLUMN receita_mei INTEGER CHECK (receita_mei IS NULL OR receita_mei IN (0,1));
+ALTER TABLE empresas ADD COLUMN receita_razao_social TEXT CHECK (length(receita_razao_social) <= 300);
+ALTER TABLE empresas ADD COLUMN receita_fonte TEXT CHECK (length(receita_fonte) <= 40);
+ALTER TABLE empresas ADD COLUMN receita_consultado_em TEXT;
+ALTER TABLE empresas ADD COLUMN receita_tentativas INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE empresas ADD COLUMN receita_erro TEXT CHECK (receita_erro IS NULL OR length(receita_erro) <= 200);
+UPDATE empresas SET receita_status = 'sem_cnpj' WHERE cnpj IS NULL;
+CREATE INDEX empresas_receita_status_idx ON empresas (receita_status);
+CREATE INDEX empresas_receita_classificacao_idx ON empresas (receita_classificacao);
+-- CNPJ mudou (edição, importação, qualquer caminho): o resultado antigo não vale mais; volta para a fila.
+CREATE TRIGGER empresas_cnpj_receita AFTER UPDATE OF cnpj ON empresas WHEN OLD.cnpj IS NOT NEW.cnpj
+BEGIN
+    UPDATE empresas SET receita_status = CASE WHEN NEW.cnpj IS NULL THEN 'sem_cnpj' ELSE 'pendente' END,
+        receita_classificacao = NULL, receita_situacao = NULL, receita_data_situacao = NULL, receita_motivo = NULL,
+        receita_porte = NULL, receita_mei = NULL, receita_razao_social = NULL, receita_fonte = NULL,
+        receita_consultado_em = NULL, receita_tentativas = 0, receita_erro = NULL
+    WHERE id = NEW.id;
+END;
+INSERT INTO schema_migrations (version) VALUES (6);
+COMMIT;
+"""
+
+MIGRACOES = [(1, SCHEMA_SQL), (2, SCHEMA_V2_SQL), (3, SCHEMA_V3_SQL), (4, SCHEMA_V4_SQL), (5, SCHEMA_V5_SQL), (6, SCHEMA_V6_SQL)]
 
 
 def init_db(engine: Engine) -> bool:

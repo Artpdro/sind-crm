@@ -54,6 +54,8 @@ class Situacao:
     municipio: str | None
     uf: str | None
     data_abertura: str | None
+    porte: str | None  # Microempresa | Empresa de Pequeno Porte | Demais (classificação da Receita)
+    mei: bool | None  # optante pelo MEI (SIMEI)
     fonte: str
     consultado_em: float
 
@@ -77,6 +79,24 @@ def classificar(situacao: str | None) -> tuple[str, str]:
     if s in INATIVAS:
         return s, "inativa"
     return s or "DESCONHECIDA", "desconhecida"
+
+
+PORTES = {"ME": "Microempresa", "MICROEMPRESA": "Microempresa", "MICRO EMPRESA": "Microempresa", "01": "Microempresa", "1": "Microempresa",
+          "EPP": "Empresa de Pequeno Porte", "EMPRESA DE PEQUENO PORTE": "Empresa de Pequeno Porte", "03": "Empresa de Pequeno Porte",
+          "3": "Empresa de Pequeno Porte", "DEMAIS": "Demais", "05": "Demais", "5": "Demais"}
+
+
+def porte(v) -> str | None:
+    """'MICRO EMPRESA', 'Micro Empresa', 'ME', '01' → 'Microempresa'; 'NÃO INFORMADO'/vazio → None."""
+    s = " ".join(_sem_acento(str(v or "")).upper().split())
+    return PORTES.get(s)
+
+
+def _sim(v) -> bool | None:
+    if isinstance(v, bool):
+        return v
+    s = _sem_acento(str(v or "")).strip().upper()
+    return True if s in ("S", "SIM", "TRUE") else False if s in ("N", "NAO", "FALSE") else None
 
 
 def _txt(v) -> str | None:
@@ -103,7 +123,8 @@ def _brasilapi(cnpj: str, d: dict) -> Situacao:
     nome, cls = classificar(d.get("descricao_situacao_cadastral") or d.get("situacao_cadastral"))
     return Situacao(cnpj, cls, nome, _data(d.get("data_situacao_cadastral")), _txt(d.get("descricao_motivo_situacao_cadastral")),
                     _txt(d.get("situacao_especial")), _txt(d.get("razao_social")), _txt(d.get("nome_fantasia")),
-                    _txt(d.get("municipio")), _txt(d.get("uf")), _data(d.get("data_inicio_atividade")), "BrasilAPI", 0)
+                    _txt(d.get("municipio")), _txt(d.get("uf")), _data(d.get("data_inicio_atividade")),
+                    porte(d.get("porte")) or porte(d.get("codigo_porte")), _sim(d.get("opcao_pelo_mei")), "BrasilAPI", 0)
 
 
 def _receitaws(cnpj: str, d: dict) -> Situacao:
@@ -115,19 +136,23 @@ def _receitaws(cnpj: str, d: dict) -> Situacao:
     nome, cls = classificar(d.get("situacao"))
     return Situacao(cnpj, cls, nome, _data(d.get("data_situacao")), _txt(d.get("motivo_situacao")),
                     _txt(d.get("situacao_especial")), _txt(d.get("nome")), _txt(d.get("fantasia")),
-                    _txt(d.get("municipio")), _txt(d.get("uf")), _data(d.get("abertura")), "ReceitaWS", 0)
+                    _txt(d.get("municipio")), _txt(d.get("uf")), _data(d.get("abertura")), porte(d.get("porte")),
+                    _sim(simei.get("optante")) if isinstance(simei := d.get("simei"), dict) else None, "ReceitaWS", 0)
 
 
 def _cnpjws(cnpj: str, d: dict) -> Situacao:
     e = d.get("estabelecimento") if isinstance(d.get("estabelecimento"), dict) else {}
     motivo = e.get("motivo_situacao_cadastral")
     cidade, estado = e.get("cidade"), e.get("estado")
+    p, simples = d.get("porte"), d.get("simples")
     nome, cls = classificar(e.get("situacao_cadastral"))
     return Situacao(cnpj, cls, nome, _data(e.get("data_situacao_cadastral")),
                     _txt(motivo.get("descricao") if isinstance(motivo, dict) else motivo), _txt(e.get("situacao_especial")),
                     _txt(d.get("razao_social")), _txt(e.get("nome_fantasia")),
                     _txt(cidade.get("nome") if isinstance(cidade, dict) else cidade),
-                    _txt(estado.get("sigla") if isinstance(estado, dict) else estado), _data(e.get("data_inicio_atividade")), "CNPJ.ws", 0)
+                    _txt(estado.get("sigla") if isinstance(estado, dict) else estado), _data(e.get("data_inicio_atividade")),
+                    porte(p.get("id") or p.get("descricao")) if isinstance(p, dict) else porte(p),
+                    _sim(simples.get("mei")) if isinstance(simples, dict) else None, "CNPJ.ws", 0)
 
 
 PROVEDORES = {

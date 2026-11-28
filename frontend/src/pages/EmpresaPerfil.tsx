@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, ApiError } from "../api";
 import { useAuth } from "../auth";
+import ReceitaBadge, { portePorExtenso } from "../components/ReceitaBadge";
 import { GEO_STATUS, PRECISAO, TIPOS_INTERACAO, fmtCnpj, fmtData, type Empresa, type Interacao, type Opcao } from "../types";
 
 const V = ({ v }: { v: string | number | null | undefined }) => <>{v === null || v === undefined || v === "" ? "—" : v}</>;
@@ -20,6 +21,20 @@ export default function EmpresaPerfil() {
     } catch (x) { setErr((x as Error).message); }
   }, [id]);
   useEffect(() => { void carregar(); api<Opcao[]>("/api/cadastros/situacoes").then(setSits).catch(() => {}); }, [carregar]);
+
+  useEffect(() => {  // verificação na Receita na fila: atualiza sozinho até sair o resultado (por até ~3 min)
+    if (e?.receita_status !== "pendente") return;
+    let n = 0;
+    const t = setInterval(() => { if (++n > 36) clearInterval(t); else api<Empresa>(`/api/empresas/${id}`).then(setE).catch(() => {}); }, 5000);
+    return () => clearInterval(t);
+  }, [e?.receita_status, id]);
+  const [verificando, setVerificando] = useState(false); const [msgRf, setMsgRf] = useState("");
+  async function verificarReceita() {
+    setVerificando(true); setMsgRf("");
+    try { setE(await api<Empresa>(`/api/receita/empresas/${id}/verificar`, { method: "POST" })); }
+    catch (x) { setMsgRf(x instanceof ApiError ? x.message : "Falha de conexão."); }
+    finally { setVerificando(false); }
+  }
 
   useEffect(() => {  // localização na fila: atualiza sozinho até ficar pronta (por até ~3 min)
     if (e?.geocode_status !== "pendente") return;
@@ -73,6 +88,20 @@ export default function EmpresaPerfil() {
           <dt>Porte</dt><dd><V v={e.porte_nome} /></dd><dt>Tipo</dt><dd><V v={e.tipo_nome} /></dd>
           <dt>Categoria</dt><dd>{e.categorias.length ? e.categorias.map((c) => c.nome).join(", ") : "—"}</dd>
           <dt>Situação</dt><dd>{e.situacao_nome ? <span className="badge" style={{ background: e.situacao_cor ?? "#6b7280" }}>{e.situacao_nome}</span> : "—"}</dd></dl></article>
+        <article className="card"><h2>Receita Federal</h2><dl>
+          <dt>Situação cadastral</dt><dd><ReceitaBadge e={e} /></dd>
+          {e.receita_status === "ok" && (<>
+            <dt>Porte na Receita</dt><dd><V v={portePorExtenso(e)} /></dd>
+            <dt>Data da situação</dt><dd>{e.receita_data_situacao ? e.receita_data_situacao.split("-").reverse().join("/") : "—"}</dd>
+            {e.receita_motivo && (<><dt>Motivo</dt><dd>{e.receita_motivo}</dd></>)}
+            <dt>Razão social na Receita</dt><dd><V v={e.receita_razao_social} /></dd>
+            <dt>Verificado em</dt><dd>{e.receita_consultado_em ? fmtData(e.receita_consultado_em) : "—"}{e.receita_fonte ? ` · via ${e.receita_fonte}` : ""}</dd></>)}
+          {e.receita_status === "nao_encontrado" && (<><dt>Resultado</dt><dd>O CNPJ não consta na base da Receita Federal. Confira se está correto.</dd></>)}
+          {e.receita_status === "erro" && e.receita_erro && (<><dt>Último erro</dt><dd>{e.receita_erro}</dd></>)}
+          {e.receita_status === "pendente" && (<><dt>Andamento</dt><dd>Na fila de verificação automática; esta tela atualiza sozinha.</dd></>)}
+        </dl>
+          {escreve && e.cnpj && <button className="btn btn-outline" onClick={verificarReceita} disabled={verificando}>{verificando ? "Consultando…" : "Verificar agora"}</button>}
+          {msgRf && <p role="alert" className="error">{msgRf}</p>}</article>
         <article className="card"><h2>Contatos</h2><dl>
           <dt>Email</dt><dd><V v={e.email} /></dd><dt>Emails adicionais</dt><dd>{e.emails_adicionais.length ? e.emails_adicionais.join(", ") : "—"}</dd>
           <dt>Celular</dt><dd><V v={e.celular} /></dd><dt>Fone</dt><dd><V v={e.fone} /></dd></dl></article>

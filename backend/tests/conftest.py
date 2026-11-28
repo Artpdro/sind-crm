@@ -4,7 +4,7 @@ import tempfile
 import pytest
 
 # Ambiente de teste ANTES de importar a aplicação.
-os.environ.update(APP_ENV="test", GEOCODER_AUTO="false", COOKIE_SECURE="false", ALLOWED_ORIGINS="http://localhost:5173",
+os.environ.update(APP_ENV="test", GEOCODER_AUTO="false", RECEITA_AUTO="false", COOKIE_SECURE="false", ALLOWED_ORIGINS="http://localhost:5173",
                   FRONTEND_BASE_URL="http://localhost:5173")
 
 from fastapi.testclient import TestClient  # noqa: E402

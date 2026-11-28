@@ -37,6 +37,8 @@ class Settings(BaseSettings):
     receita_consulta: bool = True  # aba Consultar: situação cadastral do CNPJ na Receita Federal (precisa de internet)
     receita_provedores: str = "brasilapi,receitaws,cnpjws"  # ordem de tentativa (espelhos dos dados abertos da Receita)
     receita_cache_segundos: float = 600.0  # mesma consulta em até 10 min não chama o serviço de novo
+    receita_auto: bool = True  # empresa cadastrada/importada tem situação e porte verificados sozinhos, em segundo plano
+    receita_intervalo: float = 1.5  # segundos entre consultas da verificação automática (serviços gratuitos limitam o uso)
     max_upload_bytes: int = 5 * 1024 * 1024  # planilha .xlsx (a real tem menos de 1 MB)
     frontend_base_url: str = "http://localhost:5173"
     smtp_host: str = ""

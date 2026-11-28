@@ -3,6 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { api } from "../api";
 import { useAuth } from "../auth";
 import { endereco, fmtCnpj, type Empresa, type Opcao } from "../types";
+import ReceitaBadge, { portePorExtenso } from "../components/ReceitaBadge";
 
 type Resp = { total: number; page: number; page_size: number; itens: Empresa[] };
 
@@ -37,12 +38,13 @@ export default function Empresas() {
       <p className="muted" aria-live="polite">{data ? `${data.total} empresas encontradas` : "Carregando…"}</p>
       <div className="table-wrap card">
         <table>
-          <thead><tr><th>Empresa</th><th>CNPJ</th><th>Endereço</th><th>Situação</th></tr></thead>
+          <thead><tr><th>Empresa</th><th>CNPJ</th><th>Endereço</th><th>Situação</th><th>Receita</th></tr></thead>
           <tbody>{data?.itens.map((e) => (
             <tr key={e.id}>
               <td><Link to={`/empresas/${e.id}`}>{e.nome}</Link>{e.precisa_revisao && <span className="badge" style={{ background: "#b45309", marginLeft: 8 }}>Revisar</span>}{e.nome_fantasia && <><br /><small className="muted">{e.nome_fantasia}</small></>}</td>
               <td>{fmtCnpj(e.cnpj)}</td><td>{endereco(e)}</td>
               <td>{e.situacao_nome ? <span className="badge" style={{ background: e.situacao_cor ?? "#6b7280" }}>{e.situacao_nome}</span> : "—"}</td>
+              <td><ReceitaBadge e={e} />{portePorExtenso(e) && <><br /><small className="muted">{portePorExtenso(e)}</small></>}</td>
             </tr>))}</tbody>
         </table>
       </div>

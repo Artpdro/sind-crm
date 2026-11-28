@@ -14,6 +14,7 @@ from app.modules.auth.schemas import Strict
 from app.modules.geocoding.auto import auto
 from app.modules.importacao import service as svc
 from app.modules.importacao.parser import ArquivoInvalido, ler_planilha
+from app.modules.receita.auto import auto_receita
 from app.security import ratelimit, sessions
 
 router = APIRouter(prefix="/api/importacoes", tags=["importacao"])
@@ -137,6 +138,7 @@ def confirmar(imp_id: int, body: ConfirmarIn, request: Request, user=Depends(adm
                      entity_type="importacao", entity_id=imp_id, details={"modo": body.modo, **res})
         db.commit()
         auto.acordar()  # as empresas novas/alteradas entram na fila e passam a ser mapeadas
+        auto_receita.acordar()  # e têm a situação cadastral e o porte verificados na Receita
     except Exception:
         db.rollback()  # nada foi aplicado
         db.execute(text("UPDATE importacoes SET status='falhou', concluida_em=:now WHERE id=:i AND status='previa'"),
