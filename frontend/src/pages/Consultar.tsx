@@ -89,6 +89,7 @@ export default function Consultar() {
               <dt>Razão social</dt><dd>{rf.razao_social ?? "—"}</dd>
               {rf.nome_fantasia && (<><dt>Nome fantasia</dt><dd>{rf.nome_fantasia}</dd></>)}
               <dt>Situação cadastral</dt><dd>{rf.situacao}</dd>
+              <dt>Porte</dt><dd>{rf.porte ? rf.porte + (rf.mei ? " (optante pelo MEI)" : "") : "Não informado"}</dd>
               <dt>Data da situação</dt><dd>{fmtDia(rf.data_situacao)}</dd>
               {rf.motivo_situacao && (<><dt>Motivo</dt><dd>{rf.motivo_situacao}</dd></>)}
               {rf.situacao_especial && (<><dt>Situação especial</dt><dd>{rf.situacao_especial}</dd></>)}

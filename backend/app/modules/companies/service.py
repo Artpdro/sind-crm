@@ -26,6 +26,8 @@ def _base(row) -> dict:
     d["geocode_desatualizada"] = bool(d["geocode_desatualizada"])
     d["precisa_revisao"] = bool(d.get("precisa_revisao"))
     d["motivos_revisao"] = json.loads(d.get("motivos_revisao") or "[]")
+    if "receita_mei" in d:
+        d["receita_mei"] = None if d["receita_mei"] is None else bool(d["receita_mei"])
     return d
 
 

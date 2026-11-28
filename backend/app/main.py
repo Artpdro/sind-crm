@@ -18,6 +18,7 @@ from app.modules.importacao.router import router as importacao_router
 from app.modules.mapa.router import router as mapa_router
 from app.modules.relatorios.router import router as relatorios_router
 from app.modules.dashboard.router import router as dashboard_router
+from app.modules.receita.auto import auto_receita
 from app.modules.receita.router import router as receita_router
 from app.schema import init_db
 from app.modules.users.router import router as users_router
@@ -64,8 +65,11 @@ async def lifespan(_app):
     init_db(get_engine())  # aplica migrações pendentes (não apaga dados)
     if settings.geocoder_auto:
         auto.iniciar()  # empresas novas/alteradas são mapeadas sozinhas
+    if settings.receita_auto and settings.receita_consulta:
+        auto_receita.iniciar()  # empresas novas/importadas têm situação e porte verificados na Receita
     yield
     auto.parar()
+    auto_receita.parar()
 
 
 app = FastAPI(

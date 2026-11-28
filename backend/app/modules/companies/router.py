@@ -11,6 +11,7 @@ from app.modules.audit import service as audit
 from app.modules.companies import normalizers as nz
 from app.modules.companies import service as svc
 from app.modules.geocoding.auto import auto
+from app.modules.receita.auto import auto_receita
 from app.modules.companies.filters import Filtros, filtros_query, montar
 from app.modules.companies.schemas import EmpresaCreate, EmpresaUpdate, InteracaoIn
 from app.security import ratelimit, sessions
@@ -96,6 +97,7 @@ def criar(body: EmpresaCreate, request: Request, user=Depends(pode_escrever), db
     audit.record(db, request, "empresa_criada", user_id=user.user_id, username=user.username, entity_type="empresa", entity_id=eid)
     db.commit()
     auto.acordar()  # empresa nova: entra na fila e já é geocodificada (aparece no mapa sozinha)
+    auto_receita.acordar()  # e tem a situação cadastral e o porte verificados na Receita
     return svc.carregar(db, eid)
 
 
@@ -161,6 +163,8 @@ def editar(empresa_id: int, body: EmpresaUpdate, request: Request, user=Depends(
     db.commit()
     if endereco_mudou:
         auto.acordar()
+    if novo["cnpj"] != atual["cnpj"]:
+        auto_receita.acordar()  # CNPJ mudou: o gatilho do banco recolocou na fila da Receita
     return svc.carregar(db, empresa_id)
 
 

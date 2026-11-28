@@ -7,13 +7,16 @@ export type Empresa = {
   cidade: string | null; estado: string | null; situacao_id: number | null; situacao_nome: string | null; situacao_cor: string | null;
   porte_id: number | null; porte_nome: string | null; tipo_empresa_id: number | null; tipo_nome: string | null;
   informacoes_adicionais: string | null; latitude: number | null; longitude: number | null; geocode_status: string;
-  geocode_desatualizada: boolean; precisa_revisao: boolean; motivos_revisao: string[]; geocode_precisao: string | null; geocode_fonte?: string | null; geocode_erro: string | null; cnpj_original: string | null; categorias: { id: number; nome: string }[];
+  geocode_desatualizada: boolean; precisa_revisao: boolean; motivos_revisao: string[]; geocode_precisao: string | null; geocode_fonte?: string | null; geocode_erro: string | null; cnpj_original: string | null;
+  receita_status: "pendente" | "ok" | "nao_encontrado" | "sem_cnpj" | "erro"; receita_classificacao: "ativa" | "inapta" | "inativa" | "desconhecida" | null;
+  receita_situacao: string | null; receita_data_situacao: string | null; receita_motivo: string | null; receita_porte: string | null;
+  receita_mei: boolean | null; receita_razao_social: string | null; receita_fonte: string | null; receita_consultado_em: string | null; receita_erro: string | null; categorias: { id: number; nome: string }[];
   campos?: { chave: string; rotulo: string; tipo: string; valor: string | number | boolean | null }[];
 };
 export type SituacaoReceita = {
   encontrado: true; cnpj: string; classificacao: "ativa" | "inapta" | "inativa" | "desconhecida"; situacao: string;
   data_situacao: string | null; motivo_situacao: string | null; situacao_especial: string | null; razao_social: string | null;
-  nome_fantasia: string | null; municipio: string | null; uf: string | null; data_abertura: string | null; fonte: string; consultado_em: number;
+  nome_fantasia: string | null; municipio: string | null; uf: string | null; data_abertura: string | null; porte: string | null; mei: boolean | null; fonte: string; consultado_em: number;
 };
 export type Interacao ={ id: number; tipo: string; descricao: string; observacoes: string | null; data_interacao: string; usuario: string; situacao_resultante: string | null };
 export const TIPOS_INTERACAO: Record<string, string> = { ligacao: "Ligação", whatsapp: "WhatsApp", email: "Email", visita: "Visita", reuniao: "Reunião", atendimento: "Atendimento", outro: "Outro" };
