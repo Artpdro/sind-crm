@@ -117,10 +117,41 @@ async def guards(request: Request, call_next):
     return response
 
 
+def _num(v) -> str:
+    if isinstance(v, float) and v.is_integer():
+        v = int(v)
+    return str(v).replace(".", ",")
+
+
+def _msg_pt(e: dict) -> str:
+    """Mensagens do Pydantic em português e sem o prefixo técnico 'Value error, '."""
+    t, ctx, msg = e.get("type", ""), e.get("ctx") or {}, str(e.get("msg", ""))
+    if t == "value_error":
+        return msg.removeprefix("Value error, ")
+    fixas = {"missing": "campo obrigatório", "int_parsing": "deve ser um número inteiro", "int_type": "deve ser um número inteiro",
+             "float_parsing": "deve ser um número", "float_type": "deve ser um número", "bool_parsing": "deve ser sim ou não",
+             "string_type": "deve ser um texto", "list_type": "deve ser uma lista", "date_from_datetime_parsing": "data inválida",
+             "date_parsing": "data inválida", "json_invalid": "corpo da requisição inválido", "extra_forbidden": "campo não permitido",
+             "enum": "valor não permitido", "literal_error": "valor não permitido", "finite_number": "deve ser um número"}
+    if t in fixas:
+        return fixas[t]
+    if t in ("less_than_equal", "less_than"):
+        return f"deve ser no máximo {_num(ctx.get('le', ctx.get('lt')))}"
+    if t in ("greater_than_equal", "greater_than"):
+        return f"deve ser no mínimo {_num(ctx.get('ge', ctx.get('gt')))}"
+    if t == "string_too_long":
+        return f"deve ter no máximo {ctx.get('max_length')} caracteres"
+    if t == "string_too_short":
+        return "não pode ficar vazio" if ctx.get("min_length") == 1 else f"deve ter pelo menos {ctx.get('min_length')} caracteres"
+    if t == "too_long":
+        return f"no máximo {ctx.get('max_length')} itens"
+    return msg.removeprefix("Value error, ")
+
+
 @app.exception_handler(RequestValidationError)
 async def validation_handler(request: Request, exc: RequestValidationError):
     # Não devolve o valor enviado (evita refletir senha/entrada); só campo e motivo.
-    errs = [{"campo": ".".join(str(p) for p in e["loc"][1:]), "erro": e["msg"]} for e in exc.errors()]
+    errs = [{"campo": ".".join(str(p) for p in e["loc"][1:]), "erro": _msg_pt(e)} for e in exc.errors()]
     return JSONResponse({"detail": "Dados inválidos.", "erros": errs}, status_code=422)
 
 

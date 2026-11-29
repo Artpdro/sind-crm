@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { api, ApiError } from "../api";
 import { useAuth } from "../auth";
@@ -43,12 +43,14 @@ export default function EmpresaPerfil() {
     return () => clearInterval(t);
   }, [e?.geocode_status, carregar]);
 
+  const [salvandoInt, setSalvandoInt] = useState(false); const enviando = useRef(false);  // ref: bloqueia o 2º clique antes de re-renderizar
   async function registrar(ev: FormEvent) {
-    ev.preventDefault(); setErr("");
+    ev.preventDefault(); if (enviando.current) return; enviando.current = true; setErr(""); setSalvandoInt(true);
     try {
       await api(`/api/empresas/${id}/interacoes`, { method: "POST", body: { tipo, descricao: desc, observacoes: obs.trim() || null, situacao_resultante_id: sit ? +sit : null } });
       setDesc(""); setObs(""); setSit(""); await carregar();
     } catch (x) { setErr(x instanceof ApiError ? x.message : "Falha de conexão."); }
+    finally { enviando.current = false; setSalvandoInt(false); }
   }
   async function excluir() {
     if (!confirm("Excluir esta empresa? O histórico de interações será preservado no banco.")) return;
@@ -98,7 +100,7 @@ export default function EmpresaPerfil() {
             <dt>Verificado em</dt><dd>{e.receita_consultado_em ? fmtData(e.receita_consultado_em) : "—"}{e.receita_fonte ? ` · via ${e.receita_fonte}` : ""}</dd></>)}
           {e.receita_status === "nao_encontrado" && (<><dt>Resultado</dt><dd>O CNPJ não consta na base da Receita Federal. Confira se está correto.</dd></>)}
           {e.receita_status === "erro" && e.receita_erro && (<><dt>Último erro</dt><dd>{e.receita_erro}</dd></>)}
-          {e.receita_status === "pendente" && (<><dt>Andamento</dt><dd>Na fila de verificação automática; esta tela atualiza sozinha.</dd></>)}
+          {e.receita_status === "pendente" && (<><dt>Andamento</dt><dd>Aguardando a verificação automática (esta tela atualiza sozinha). Use “Verificar agora” para consultar na hora.</dd></>)}
         </dl>
           {escreve && e.cnpj && <button className="btn btn-outline" onClick={verificarReceita} disabled={verificando}>{verificando ? "Consultando…" : "Verificar agora"}</button>}
           {msgRf && <p role="alert" className="error">{msgRf}</p>}</article>
@@ -134,7 +136,7 @@ export default function EmpresaPerfil() {
             <label className="full">Descrição *<textarea rows={3} required maxLength={5000} value={desc} onChange={(x) => setDesc(x.target.value)} /></label>
             <label className="full">Observações<input value={obs} onChange={(x) => setObs(x.target.value)} maxLength={5000} /></label>
             {err && <p role="alert" className="error full">{err}</p>}
-            <div className="full"><button className="btn btn-primary" disabled={!desc.trim()}>Registrar interação</button></div>
+            <div className="full"><button className="btn btn-primary" disabled={!desc.trim() || salvandoInt}>{salvandoInt ? "Registrando…" : "Registrar interação"}</button></div>
           </form>)}
         {hist.length === 0 ? <p className="muted">Nenhuma interação registrada.</p> : (
           <ol className="timeline">{hist.map((h) => (

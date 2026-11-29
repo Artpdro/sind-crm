@@ -87,7 +87,7 @@ def test_importacao_verifica_todas(login, owner_engine):
     imp = previa(c, h, [L(), L(nome="B", cnpj=fmt(C2), rua="Rua B"), L(nome="SEM CNPJ", cnpj="", rua="Rua C")])
     assert confirmar(c, h, imp).status_code == 200
     with owner_engine.begin() as db:
-        assert db.execute(text("SELECT count(*) FROM empresas WHERE receita_status = 'pendente'")).scalar_one() == 3
+        assert db.execute(text("SELECT count(*) FROM empresas WHERE receita_status = 'pendente'")).scalar_one() == 2  # a sem CNPJ já nasce 'sem_cnpj'
     f = Falsa({C1: ("ATIVA", "MICRO EMPRESA"), C2: ("INAPTA", "EMPRESA DE PEQUENO PORTE")})
     rodar(f)
     with owner_engine.begin() as db:

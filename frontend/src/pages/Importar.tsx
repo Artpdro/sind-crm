@@ -33,7 +33,7 @@ export default function Importar() {
     const r = imp.resumo;
     const txt = { novos: `Cadastrar ${r.novas} empresas novas?`, atualizar: `Atualizar ${r.para_atualizar} empresas existentes?`,
       ambos: `Cadastrar ${r.novas} novas e atualizar ${r.para_atualizar} existentes?` }[modo];
-    if (!confirm(txt + "\\n\\nEsta operação não pode ser desfeita.")) return;
+    if (!confirm(txt + "\n\nEsta operação não pode ser desfeita.")) return;
     setBusy(true); setErr("");
     try { setImp(await api<Importacao>(`/api/importacoes/${imp.id}/confirmar`, { method: "POST", body: { modo } })); setLinhas(null); }
     catch (e) { setErr(e instanceof ApiError ? e.message : "Falha de conexão."); } finally { setBusy(false); }
@@ -48,6 +48,7 @@ export default function Importar() {
     ["Sem alteração", r?.sem_alteracao, "sem_alteracao"], ["Já existentes (sem CNPJ)", r?.ja_existentes_sem_cnpj, "ja_existente"],
     ["Duplicadas descartadas", r?.duplicadas_descartadas, "duplicada"], ["Rejeitadas", r?.rejeitadas, "rejeitada"]];
   const paginas = linhas ? Math.max(1, Math.ceil(linhas.total / 50)) : 1;
+  const nadaAFazer = !!r && ({ novos: r.novas, atualizar: r.para_atualizar, ambos: r.novas + r.para_atualizar }[modo] === 0);
 
   return (
     <section>
@@ -74,8 +75,9 @@ export default function Importar() {
                ["ambos", "Cadastrar novos e atualizar existentes", "Faz as duas coisas."]] as [Modo, string, string][]).map(([v, t, d]) => (
               <label key={v} className="check modo"><input type="radio" name="modo" checked={modo === v} onChange={() => setModo(v)} /><span><strong>{t}</strong><br /><small className="muted">{d}</small></span></label>))}
           </fieldset>
-          <div className="row"><button className="btn btn-primary" onClick={confirmar} disabled={busy}>{busy ? "Importando…" : "Confirmar importação"}</button>
-            <button className="btn btn-outline" onClick={cancelar} disabled={busy}>Cancelar</button></div></div>
+          <div className="row"><button className="btn btn-primary" onClick={confirmar} disabled={busy || nadaAFazer}>{busy ? "Importando…" : "Confirmar importação"}</button>
+            <button className="btn btn-outline" onClick={cancelar} disabled={busy}>Cancelar</button></div>
+          {nadaAFazer && <p className="muted">Nada a fazer neste modo: nenhuma empresa nova ou para atualizar.</p>}</div>
         <div className="card"><div className="row"><h2>Linhas</h2>
           <label className="check"><input type="checkbox" checked={revisao} onChange={(e) => { setRevisao(e.target.checked); setPage(1); }} />Somente marcadas para revisão</label></div>
           <div className="tabs">{ACOES.map(([k, t]) => <button key={k} className={filtro === k ? "tab on" : "tab"} onClick={() => { setFiltro(k); setPage(1); }}>{t}</button>)}</div>
@@ -95,7 +97,7 @@ export default function Importar() {
           <ul><li><strong>{imp.resultado.criadas}</strong> empresas criadas{imp.resultado.criadas_para_revisao ? ` (${imp.resultado.criadas_para_revisao} marcadas para revisão)` : ""}</li>
             <li><strong>{imp.resultado.atualizadas}</strong> atualizadas · {imp.resultado.sem_alteracao} sem alteração · {imp.resultado.ja_existentes} já existiam (sem CNPJ)</li>
             <li>{imp.resultado.duplicadas_descartadas} duplicadas descartadas · {imp.resultado.rejeitadas} rejeitadas · {imp.resultado.ignoradas_pelo_modo} ignoradas pelo modo escolhido</li></ul>
-          <p className="muted">As novas empresas ficam com a localização <em>pendente</em> até a geocodificação (próxima fase).</p>
+          <p className="muted">As novas empresas entram na fila automática: são localizadas no mapa e têm a situação cadastral e o porte verificados na Receita em segundo plano.</p>
           <div className="row"><Link className="btn btn-primary" to="/empresas?revisao=true">Ver empresas para revisão</Link>
             <button className="btn btn-outline" onClick={() => { setImp(null); setLinhas(null); }}>Importar outro arquivo</button></div></div>)}
       {imp && ["cancelada", "falhou"].includes(imp.status) && (

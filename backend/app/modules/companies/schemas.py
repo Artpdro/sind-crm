@@ -56,8 +56,9 @@ class EmpresaFields(Strict):
     @classmethod
     def _estado(cls, v):
         v = nz.normalize_estado(v)
-        if v and (len(v) != 2 or not v.isalpha()):
-            raise ValueError("Estado deve ter a sigla de 2 letras.")
+        from app.modules.importacao.rules import UFS
+        if v and v not in UFS:
+            raise ValueError("Estado inválido: use a sigla de uma UF brasileira (ex.: PE).")
         return v
 
     @field_validator("categoria_ids")
