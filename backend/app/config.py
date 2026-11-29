@@ -41,6 +41,7 @@ class Settings(BaseSettings):
     receita_intervalo: float = 1.5  # segundos entre consultas da verificação automática (serviços gratuitos limitam o uso)
     max_upload_bytes: int = 5 * 1024 * 1024  # planilha .xlsx (a real tem menos de 1 MB)
     frontend_base_url: str = "http://localhost:5173"
+    frontend_dist: str = ""  # vazio = ../frontend/dist (telas compiladas servidas pelo próprio servidor na versão local)
     smtp_host: str = ""
     smtp_port: int = 587
     smtp_user: str = ""

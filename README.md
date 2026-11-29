@@ -8,9 +8,25 @@ Estado: **Fases 1 e 2**
 - Fase 4: **geocodificação automática** (toda empresa nova ou com endereço alterado é mapeada sozinha) e **Mapa de Empresas** (pesquisa por rua/bairro/número/cidade, pares/ímpares, filtros, lista, agrupamento de marcadores).
 - Próximas: PDF e dashboard (Fase 5), revisão final de segurança (Fase 6).
 
-**Acesse por `http://localhost:5173`.** Perfis: Visualizador só consulta; Operador cadastra, edita e registra interações; Administrador também exclui empresas e gerencia cadastros e usuários.
+**Uso no dia a dia (Windows, sem VS Code): dê dois cliques em `INICIAR.bat`** (veja abaixo). Em desenvolvimento, acesse por `http://localhost:5173`. Perfis: Visualizador só consulta; Operador cadastra, edita e registra interações; Administrador também exclui empresas e gerencia cadastros e usuários.
 
-## Rodar localmente (precisa só de Python 3.12+ e Node 20+)
+## Versão para uso local no Windows (sem VS Code, sem Node)
+
+Precisa só do **Python 3.12 ou mais novo**: baixe em https://www.python.org/downloads/windows/ e, no instalador, **marque "Add python.exe to PATH"**. Depois, na pasta do sistema:
+
+| Arquivo | Para que serve |
+|---|---|
+| **`INICIAR.bat`** | Liga o sistema e abre o navegador em `http://localhost:8000`. Na **primeira vez** prepara tudo sozinho (leva alguns minutos e precisa de internet) e, se o banco não tiver administrador, pede para criar um. **Para desligar, feche a janela preta.** |
+| **`USUARIOS.bat`** | Menu para **listar, criar** (Administrador, Operador ou Visualizador), **redefinir senha, desativar e reativar** usuários. Funciona com o sistema ligado ou desligado. |
+| **`BACKUP.bat`** | Cópia de segurança do banco em `backend\backups` (mantém as 14 mais recentes). Guarde uma cópia fora do computador. |
+
+- As telas já vão compiladas em `frontend/dist` e são entregues pelo próprio servidor. **Se alterar o código do frontend**, gere de novo com `npm run build` na pasta `frontend` (precisa de Node só nesse caso) e envie o `dist` junto.
+- A configuração fica em `backend\.env`, criado na primeira execução (não vai para o git). Opções úteis: `PORTA=8000` (troque se a porta estiver ocupada), `ACESSO_REDE=true` (outros computadores da mesma rede acessam pelo IP mostrado na janela; libere a porta no Firewall do Windows se pedido), `ABRIR_NAVEGADOR=false`, `GEOCODER_EMAIL=seu@email` (recomendado para o mapa).
+- O ambiente Python do sistema fica em `backend\.venv-win` (criado sozinho; apague a pasta para reinstalar do zero). Os dados ficam em `backend\data\sindnorte.db`.
+- Também dá para usar os scripts direto no terminal (com o ambiente ativado), por exemplo: `python -m scripts.admin create-user maria --perfil operador`, `python -m scripts.admin list-users`, `python -m scripts.admin set-active maria nao`, `python -m scripts.admin reset-password maria`. A senha sempre é pedida de forma oculta (nunca vai na linha de comando).
+- Em Linux/Mac o equivalente do `INICIAR.bat` é `python -m scripts.iniciar` (na pasta `backend`, com o ambiente ativado).
+
+## Rodar em modo de desenvolvimento (precisa de Python 3.12+ e Node 20+)
 
 **Backend** (terminal 1):
 ```bash
