@@ -65,6 +65,14 @@ def _row(r, tabela):
     return d
 
 
+def _duplicado(db: Connection, t: str, nome: str, ignorar_id: int | None = None) -> bool:
+    """O NOCASE do SQLite só ignora maiúsculas em letras sem acento ('Situação' x 'SITUAÇÃO' passariam);
+    compara com casefold do Python para valer também para acentos."""
+    alvo = " ".join(nome.split()).casefold()
+    return any(" ".join(r[1].split()).casefold() == alvo and r[0] != ignorar_id
+               for r in db.execute(text(_sql("SELECT id, nome FROM TABELA", t))).all())
+
+
 @router.get("/cadastros/{nome}")
 def listar(nome: str, todas: bool = Query(False), user=Depends(sessions.current_user), db: Connection = Depends(get_db)):
     t = _tabela(nome)
@@ -78,6 +86,8 @@ def criar(nome: str, body: ItemIn, request: Request, user=Depends(admin), db: Co
     t = _tabela(nome)
     if t != "situacoes" and (body.cor is not None or body.ordem is not None):
         raise HTTPException(status_code=422, detail="Cor e ordem só existem para situações.")
+    if _duplicado(db, t, body.nome):
+        raise HTTPException(status_code=409, detail="Já existe um item com este nome.")
     try:
         if t == "situacoes":
             iid = db.execute(text("INSERT INTO situacoes (nome, cor, ordem) VALUES (:n, COALESCE(:c, '#6b7280'), COALESCE(:o, 0)) RETURNING id"),
@@ -103,6 +113,8 @@ def editar(nome: str, item_id: int, body: ItemPatch, request: Request, user=Depe
     if not atual:
         raise HTTPException(status_code=404, detail="Item não encontrado.")
     novo = {"n": ch.get("nome", atual["nome"]), "a": int(ch.get("ativa", bool(atual["ativa"]))), "i": item_id}
+    if "nome" in ch and _duplicado(db, t, ch["nome"], item_id):
+        raise HTTPException(status_code=409, detail="Já existe um item com este nome.")
     try:
         if t == "situacoes":
             db.execute(text("UPDATE situacoes SET nome=:n, ativa=:a, cor=:c, ordem=:o WHERE id=:i"),

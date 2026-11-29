@@ -343,7 +343,20 @@ INSERT INTO schema_migrations (version) VALUES (6);
 COMMIT;
 """
 
-MIGRACOES = [(1, SCHEMA_SQL), (2, SCHEMA_V2_SQL), (3, SCHEMA_V3_SQL), (4, SCHEMA_V4_SQL), (5, SCHEMA_V5_SQL), (6, SCHEMA_V6_SQL)]
+SCHEMA_V7_SQL = """
+BEGIN;
+-- Empresa gravada sem CNPJ (cadastro ou importação) já nasce como 'sem_cnpj' na Receita, em vez de 'pendente'
+-- (antes ficava mostrando "Verificando…" até a fila passar por ela).
+CREATE TRIGGER empresas_receita_sem_cnpj AFTER INSERT ON empresas WHEN NEW.cnpj IS NULL AND NEW.receita_status = 'pendente'
+BEGIN
+    UPDATE empresas SET receita_status = 'sem_cnpj' WHERE id = NEW.id;
+END;
+UPDATE empresas SET receita_status = 'sem_cnpj' WHERE cnpj IS NULL AND receita_status = 'pendente';
+INSERT INTO schema_migrations (version) VALUES (7);
+COMMIT;
+"""
+
+MIGRACOES = [(1, SCHEMA_SQL), (2, SCHEMA_V2_SQL), (3, SCHEMA_V3_SQL), (4, SCHEMA_V4_SQL), (5, SCHEMA_V5_SQL), (6, SCHEMA_V6_SQL), (7, SCHEMA_V7_SQL)]
 
 
 def init_db(engine: Engine) -> bool:

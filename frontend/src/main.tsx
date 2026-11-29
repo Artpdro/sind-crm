@@ -60,7 +60,7 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
             <Route path="/importar" element={<Protected><Role roles={["admin"]}><Importar /></Role></Protected>} />
             <Route path="/mapa" element={<Protected><Mapa /></Protected>} />
             <Route path="/relatorios" element={<Protected><Relatorios /></Protected>} />
-            <Route path="/localizacao" element={<Protected><Localizacao /></Protected>} />
+            <Route path="/localizacao" element={<Protected><Role roles={["admin", "operador"]}><Localizacao /></Role></Protected>} />
             <Route path="/cadastros" element={<Protected><Role roles={["admin"]}><Cadastros /></Role></Protected>} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>

@@ -98,7 +98,6 @@ Com a API parada, copie `backend/data/sindnorte.db` (e, se existirem, os arquivo
 - `numero_base` (parte numérica do número do endereço, usada no filtro par/ímpar) é calculada pela aplicação, não pelo banco.
 - Não serve para hospedar na Vercel (o disco de lá é temporário). Para publicar, será preciso voltar ao PostgreSQL (ver `docs/postgres-producao/`).
 - **Ainda sem tela:** gerenciar campos personalizados e usuários (existem na API: `/api/campos`, `/api/users`; documentação interativa em http://localhost:8000/api/docs com a API rodando).
-- PDF e dashboard ainda não existem (botão "Baixar PDF" do mapa está desativado).
 - **A qualidade real da geocodificação ainda não foi medida** (o ambiente de desenvolvimento não alcança o OpenStreetMap; os testes usam um serviço simulado). Rode a amostra com `--dry-run` e confira.
 - Planilhas `.xls` (formato antigo) não são lidas por segurança; salve como `.xlsx`. Empresa **excluída** que reaparece na planilha pelo mesmo CNPJ é rejeitada (ainda não há tela para restaurar).
 - Reset de senha por e-mail exige SMTP; sem ele, use `python -m scripts.admin reset-password USUARIO`.
