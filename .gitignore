@@ -1,0 +1,6 @@
+# Versão local para Windows (INICIAR.bat): ambiente e configuração da máquina
+backend/.venv-win/
+backend/.env
+backend/backups/
+backend/data/*.db-wal
+backend/data/*.db-shm

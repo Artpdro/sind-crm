@@ -1,11 +1,12 @@
 import logging
 from contextlib import asynccontextmanager
+from pathlib import Path
 from urllib.parse import urlparse
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
 
 from app.config import get_settings
 from app.db import get_engine
@@ -93,6 +94,10 @@ app.add_middleware(
 app.add_middleware(BodyLimit)
 
 UNSAFE = {"POST", "PUT", "PATCH", "DELETE"}
+# Telas: só scripts do próprio servidor; estilos inline são do Leaflet (mapa); imagens do mapa vêm do OpenStreetMap.
+CSP_TELAS = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+             "img-src 'self' data: blob: https://tile.openstreetmap.org; connect-src 'self'; font-src 'self' data:; "
+             "object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
 
 
 @app.middleware("http")
@@ -109,7 +114,10 @@ async def guards(request: Request, call_next):
     response.headers["X-Frame-Options"] = "DENY"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
     response.headers["Permissions-Policy"] = "geolocation=(), camera=(), microphone=()"
-    response.headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'"  # API só devolve JSON
+    if request.url.path.startswith("/api"):
+        response.headers["Content-Security-Policy"] = "default-src 'none'; frame-ancestors 'none'"  # API só devolve JSON
+    else:  # telas (frontend/dist servido pelo próprio servidor na versão local)
+        response.headers["Content-Security-Policy"] = CSP_TELAS
     if settings.cookie_secure:
         response.headers["Strict-Transport-Security"] = "max-age=63072000; includeSubDomains"
     if request.url.path.startswith("/api"):  # padrão seguro: NENHUMA resposta da API (dados pessoais) fica em cache; rota nova já nasce protegida
@@ -176,3 +184,34 @@ app.include_router(mapa_router)
 app.include_router(relatorios_router)
 app.include_router(dashboard_router)
 app.include_router(receita_router)
+
+
+# ───────── Telas (versão local: o próprio servidor entrega o frontend já compilado em frontend/dist) ─────────
+# Registrado DEPOIS das rotas da API: /api/... nunca cai aqui. Tipos fixos porque no Windows o registro pode mapear
+# .js como text/plain, e o navegador (com nosniff) recusaria os scripts.
+TIPOS = {".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css", ".html": "text/html; charset=utf-8",
+         ".svg": "image/svg+xml", ".png": "image/png", ".ico": "image/x-icon", ".json": "application/json",
+         ".woff2": "font/woff2", ".woff": "font/woff", ".webp": "image/webp", ".jpg": "image/jpeg", ".txt": "text/plain"}
+
+
+def pasta_telas() -> Path:
+    d = get_settings().frontend_dist
+    return Path(d).resolve() if d else Path(__file__).resolve().parents[2] / "frontend" / "dist"
+
+
+@app.get("/{caminho:path}", include_in_schema=False)
+def telas(caminho: str):
+    if caminho == "api" or caminho.startswith("api/"):
+        raise HTTPException(status_code=404, detail="Rota não encontrada.")
+    base = pasta_telas()
+    index = base / "index.html"
+    if not index.is_file():
+        raise HTTPException(status_code=404, detail="Telas não encontradas: gere com 'npm run build' na pasta frontend.")
+    if caminho:
+        arq = (base / caminho).resolve()
+        if arq.is_relative_to(base) and arq.is_file() and arq.suffix.lower() in TIPOS:
+            cache = "public, max-age=31536000, immutable" if caminho.startswith("assets/") else "no-cache"
+            return FileResponse(arq, media_type=TIPOS[arq.suffix.lower()], headers={"Cache-Control": cache})
+        if "." in caminho.rsplit("/", 1)[-1]:  # arquivo que não existe (ex.: /favicon.png): 404, não a tela
+            raise HTTPException(status_code=404, detail="Arquivo não encontrado.")
+    return FileResponse(index, media_type=TIPOS[".html"], headers={"Cache-Control": "no-cache"})  # rotas do React (/empresas/1...)
