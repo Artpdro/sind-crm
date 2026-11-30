@@ -8,14 +8,14 @@ from app.modules.importacao.parser import Planilha
 
 ATUALIZAVEIS = ("nome", "nome_fantasia", "email", "celular", "fone", "cep", "rua", "numero", "complemento", "bairro", "cidade", "estado")
 ENDERECO = ("rua", "numero", "complemento", "bairro", "cidade", "cep", "estado")
-BUSCA_POR_CNPJ = ("SELECT id, deleted_at, nome, nome_fantasia, email, emails_adicionais, celular, fone, cep, rua, numero, "
+BUSCA_POR_CNPJ = ("SELECT id, deleted_at, porte_id, nome, nome_fantasia, email, emails_adicionais, celular, fone, cep, rua, numero, "
                   "complemento, bairro, cidade, estado, latitude, geocode_desatualizada FROM empresas WHERE cnpj = :c")
 
 INSERT_EMPRESA = (
     "INSERT INTO empresas (nome, nome_fantasia, cnpj, cnpj_original, email, emails_adicionais, celular, fone, cep, rua, numero, "
     "numero_base, complemento, bairro, cidade, estado, precisa_revisao, motivos_revisao, importacao_id, created_by, updated_by) "
     "VALUES (:nome, :nome_fantasia, :cnpj, :cnpj_original, :email, :emails_adicionais, :celular, :fone, :cep, :rua, :numero, "
-    ":numero_base, :complemento, :bairro, :cidade, :estado, :rev, :motivos, :imp, :uid, :uid)"
+    ":numero_base, :complemento, :bairro, :cidade, :estado, :rev, :motivos, :imp, :uid, :uid) RETURNING id"
 )
 UPDATE_EMPRESA = (
     "UPDATE empresas SET nome=:nome, nome_fantasia=:nome_fantasia, email=:email, emails_adicionais=:emails_adicionais, "
@@ -28,7 +28,7 @@ UPDATE_EMPRESA = (
 
 def calcular_mudancas(atual: dict, dados: dict) -> tuple[dict, list[str]]:
     """A planilha só ACRESCENTA ou CORRIGE: valor vazio nunca apaga dado existente; o que não está na
-    planilha (situação, porte, categorias, campos personalizados, coordenadas) não é tocado."""
+    planilha (situação, campos personalizados, coordenadas) não é tocado. Porte e grupos: ver `extras`."""
     novo = {k: atual[k] for k in ATUALIZAVEIS}
     alterados = []
     for k in ATUALIZAVEIS:
@@ -45,6 +45,44 @@ def calcular_mudancas(atual: dict, dados: dict) -> tuple[dict, list[str]]:
         alterados.append("emails_adicionais")
     novo["emails_adicionais"] = uniao
     return novo, alterados
+
+
+def _porte_id(db: Connection, nome: str | None) -> int | None:
+    return db.execute(text("SELECT id FROM portes WHERE nome = :n"), {"n": nome}).scalar() if nome else None
+
+
+def _grupos_existentes(db: Connection) -> dict[str, int]:
+    return {n.casefold(): i for i, n in db.execute(text("SELECT id, nome FROM categorias"))}
+
+
+def extras(db: Connection, atual: dict | None, d: dict) -> list[str]:
+    """Porte e grupos da planilha que mudariam a empresa existente: porte informado diferente do atual; grupo ainda não associado
+    (a planilha só ACRESCENTA grupos, nunca tira a empresa de um grupo)."""
+    alt = []
+    pid = _porte_id(db, d.get("porte"))
+    if pid and (atual is None or atual.get("porte_id") != pid):
+        alt.append("porte")
+    if d.get("grupos"):
+        existentes = _grupos_existentes(db)
+        ja = set() if atual is None else {r[0] for r in db.execute(text("SELECT categoria_id FROM empresa_categorias WHERE empresa_id = :e"), {"e": atual["id"]})}
+        if any(existentes.get(g.casefold()) not in ja or g.casefold() not in existentes for g in d["grupos"]):
+            alt.append("grupos")
+    return alt
+
+
+def aplicar_extras(db: Connection, empresa_id: int, d: dict, r: dict) -> None:
+    pid = _porte_id(db, d.get("porte"))
+    if pid:
+        db.execute(text("UPDATE empresas SET porte_id = :p WHERE id = :i AND porte_id IS NOT :p"), {"p": pid, "i": empresa_id})
+    if d.get("grupos"):
+        existentes = _grupos_existentes(db)
+        for g in d["grupos"]:
+            gid = existentes.get(g.casefold())
+            if gid is None:
+                gid = db.execute(text("INSERT INTO categorias (nome) VALUES (:n) RETURNING id"), {"n": g}).scalar_one()
+                existentes[g.casefold()] = gid
+                r["grupos_criados"] += 1
+            db.execute(text("INSERT OR IGNORE INTO empresa_categorias (empresa_id, categoria_id) VALUES (:e, :c)"), {"e": empresa_id, "c": gid})
 
 
 def _chaves_sem_cnpj(db: Connection) -> dict[str, int]:
@@ -83,10 +121,21 @@ def classificar(db: Connection, plan: Planilha) -> list[dict]:
                 it["acao"], it["erros"] = "rejeitada", ["Este CNPJ pertence a uma empresa excluída."]
             else:
                 _, alt = calcular_mudancas(dict(atual), d)
+                alt = alt + extras(db, dict(atual), d)
                 it["acao"], it["empresa_id"], it["alteracoes"] = ("atualizar" if alt else "sem_alteracao"), atual["id"], alt
         else:
             ex = sem_cnpj.get(rules.chave_sem_cnpj(d))
             it["acao"], it["empresa_id"] = ("ja_existente", ex) if ex else ("novo", None)
+    existentes = _grupos_existentes(db)
+    novos = {}
+    for it in itens:
+        if it["acao"] in ("novo", "atualizar"):
+            for g in it["dados"].get("grupos") or []:
+                if g.casefold() not in existentes:
+                    novos.setdefault(g.casefold(), g)
+    if novos:
+        lista = sorted(novos.values(), key=str.casefold)
+        plan.avisos.append(f"{len(lista)} grupo(s) novo(s) serão criados: " + ", ".join(lista[:15]) + ("…" if len(lista) > 15 else ""))
     return itens
 
 
@@ -118,7 +167,7 @@ def executar(db: Connection, imp_id: int, modo: str, uid: int) -> dict:
     """Roda dentro de UMA transação: ou aplica tudo, ou nada. Reavalia cada linha contra o banco AGORA
     (a prévia pode ter ficado velha) e nunca confia no que foi decidido na prévia."""
     r = {"criadas": 0, "criadas_para_revisao": 0, "atualizadas": 0, "sem_alteracao": 0, "ja_existentes": 0,
-         "ignoradas_pelo_modo": 0, "rejeitadas": 0, "duplicadas_descartadas": 0}
+         "ignoradas_pelo_modo": 0, "rejeitadas": 0, "duplicadas_descartadas": 0, "grupos_criados": 0}
     for a, c in db.execute(text("SELECT acao, count(*) FROM importacao_linhas WHERE importacao_id=:i AND acao IN ('rejeitada','duplicada') GROUP BY acao"), {"i": imp_id}):
         r["rejeitadas" if a == "rejeitada" else "duplicadas_descartadas"] += c
     sem_cnpj = _chaves_sem_cnpj(db)
@@ -135,14 +184,19 @@ def executar(db: Connection, imp_id: int, modo: str, uid: int) -> dict:
             else:
                 atual = dict(atual)
                 novo, alt = calcular_mudancas(atual, d)
-                if not alt:
+                ext = extras(db, atual, d)
+                if not alt and not ext:
                     r["sem_alteracao"] += 1
                     continue
                 end = int(any(k in alt for k in ENDERECO))
-                db.execute(text(UPDATE_EMPRESA), {**novo, "emails_adicionais": json.dumps(novo["emails_adicionais"]),
-                           "numero_base": d["numero_base"] if "numero" in alt else _nb(atual["numero"]), "end": end,
-                           "desat": int(bool(atual["geocode_desatualizada"]) or (end and atual["latitude"] is not None)),
-                           "uid": uid, "id": atual["id"]})
+                if alt:
+                    db.execute(text(UPDATE_EMPRESA), {**novo, "emails_adicionais": json.dumps(novo["emails_adicionais"]),
+                               "numero_base": d["numero_base"] if "numero" in alt else _nb(atual["numero"]), "end": end,
+                               "desat": int(bool(atual["geocode_desatualizada"]) or (end and atual["latitude"] is not None)),
+                               "uid": uid, "id": atual["id"]})
+                else:
+                    db.execute(text("UPDATE empresas SET version = version + 1, updated_by = :u WHERE id = :i"), {"u": uid, "i": atual["id"]})
+                aplicar_extras(db, atual["id"], d, r)
                 r["atualizadas"] += 1
             continue
         chave = rules.chave_sem_cnpj(d)
@@ -151,8 +205,9 @@ def executar(db: Connection, imp_id: int, modo: str, uid: int) -> dict:
         elif modo == "atualizar":
             r["ignoradas_pelo_modo"] += 1
         else:
-            db.execute(text(INSERT_EMPRESA), {**d, "emails_adicionais": json.dumps(d["emails_adicionais"]), "rev": int(bool(motivos)),
-                       "motivos": json.dumps(motivos), "imp": imp_id, "uid": uid})
+            eid = db.execute(text(INSERT_EMPRESA), {**d, "emails_adicionais": json.dumps(d["emails_adicionais"]), "rev": int(bool(motivos)),
+                             "motivos": json.dumps(motivos), "imp": imp_id, "uid": uid}).scalar_one()
+            aplicar_extras(db, eid, d, r)
             if not d["cnpj"]:
                 sem_cnpj[chave] = -1
             r["criadas"] += 1

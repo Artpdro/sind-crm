@@ -21,6 +21,7 @@ from app.modules.relatorios.router import router as relatorios_router
 from app.modules.dashboard.router import router as dashboard_router
 from app.modules.receita.auto import auto_receita
 from app.modules.receita.router import router as receita_router
+from app.modules.grupos.router import router as grupos_router
 from app.schema import init_db
 from app.modules.users.router import router as users_router
 
@@ -184,6 +185,7 @@ app.include_router(mapa_router)
 app.include_router(relatorios_router)
 app.include_router(dashboard_router)
 app.include_router(receita_router)
+app.include_router(grupos_router)
 
 
 # ───────── Telas (versão local: o próprio servidor entrega o frontend já compilado em frontend/dist) ─────────

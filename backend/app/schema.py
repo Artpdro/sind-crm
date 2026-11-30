@@ -356,7 +356,31 @@ INSERT INTO schema_migrations (version) VALUES (7);
 COMMIT;
 """
 
-MIGRACOES = [(1, SCHEMA_SQL), (2, SCHEMA_V2_SQL), (3, SCHEMA_V3_SQL), (4, SCHEMA_V4_SQL), (5, SCHEMA_V5_SQL), (6, SCHEMA_V6_SQL), (7, SCHEMA_V7_SQL)]
+SCHEMA_V8_SQL = """
+BEGIN;
+-- Portes passam a ser os mesmos da Receita Federal: MEI, ME, EPP e Demais.
+UPDATE portes SET nome = 'ME' WHERE nome = 'Microempresa' AND NOT EXISTS (SELECT 1 FROM portes WHERE nome = 'ME');
+UPDATE portes SET nome = 'EPP' WHERE nome = 'Pequena' AND NOT EXISTS (SELECT 1 FROM portes WHERE nome = 'EPP');
+INSERT OR IGNORE INTO portes (nome) VALUES ('MEI'), ('ME'), ('EPP'), ('Demais');
+UPDATE portes SET ativa = 1 WHERE nome IN ('MEI', 'ME', 'EPP', 'Demais');
+UPDATE empresas SET porte_id = (SELECT id FROM portes WHERE nome = 'ME') WHERE porte_id IN (SELECT id FROM portes WHERE nome = 'Microempresa');
+UPDATE empresas SET porte_id = (SELECT id FROM portes WHERE nome = 'EPP') WHERE porte_id IN (SELECT id FROM portes WHERE nome = 'Pequena');
+UPDATE empresas SET porte_id = (SELECT id FROM portes WHERE nome = 'Demais') WHERE porte_id IN (SELECT id FROM portes WHERE nome IN ('Média', 'Grande'));
+DELETE FROM portes WHERE nome IN ('Microempresa', 'Pequena', 'Média', 'Grande');
+-- quem já foi verificado na Receita e está sem porte (ou é MEI marcado como ME) recebe o porte da Receita
+UPDATE empresas SET porte_id = (SELECT id FROM portes WHERE nome = 'MEI')
+ WHERE receita_mei = 1 AND (porte_id IS NULL OR porte_id = (SELECT id FROM portes WHERE nome = 'ME'));
+UPDATE empresas SET porte_id = (SELECT id FROM portes WHERE nome = CASE receita_porte WHEN 'Microempresa' THEN 'ME'
+                                WHEN 'Empresa de Pequeno Porte' THEN 'EPP' WHEN 'Demais' THEN 'Demais' END)
+ WHERE porte_id IS NULL AND receita_porte IN ('Microempresa', 'Empresa de Pequeno Porte', 'Demais');
+-- "Categorias" passam a se chamar Grupos (mesma tabela); grupo não tem "inativo": todos ficam disponíveis
+UPDATE categorias SET ativa = 1;
+INSERT INTO schema_migrations (version) VALUES (8);
+COMMIT;
+"""
+
+MIGRACOES = [(1, SCHEMA_SQL), (2, SCHEMA_V2_SQL), (3, SCHEMA_V3_SQL), (4, SCHEMA_V4_SQL), (5, SCHEMA_V5_SQL), (6, SCHEMA_V6_SQL), (7, SCHEMA_V7_SQL),
+             (8, SCHEMA_V8_SQL)]
 
 
 def init_db(engine: Engine) -> bool:

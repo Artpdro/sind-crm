@@ -223,7 +223,7 @@ def _bloco_empresa(n: int, e: dict, st) -> list:
     if e.get("latitude") is not None and e.get("geocode_precisao"):
         loc += f" ({PRECISAO.get(e['geocode_precisao'], e['geocode_precisao'])})"
     col3 = Paragraph(f"Situação: <b>{esc(e.get('situacao_nome') or '—')}</b><br/>Porte: {esc(e.get('porte_nome') or '—')}<br/>Tipo: {esc(e.get('tipo_nome') or '—')}"
-                     + (f"<br/>Categorias: {esc(cats)}" if cats else "") + f"<br/><i>{esc(loc)}</i>", st["s"])
+                     + (f"<br/>Grupos: {esc(cats)}" if cats else "") + f"<br/><i>{esc(loc)}</i>", st["s"])
     u = e.get("ultima_interacao")
     col4 = Paragraph((f"<b>{esc(data_local(u['data_interacao']))}</b> · {esc(TIPOS.get(u['tipo'], u['tipo']))} · {esc(u['usuario'])}<br/>{esc(u['descricao'][:240] + ('…' if len(u['descricao']) > 240 else ''))}")
                      if u else "<i>Sem interações registradas.</i>", st["s"])
@@ -428,7 +428,7 @@ def gerar_ficha(*, cnpj: str, receita: dict | None, receita_status: str, empresa
                    ("Situação (sistema)", e.get("situacao_nome") or ""), ("Porte", e.get("porte_nome") or ""), ("Tipo", e.get("tipo_nome") or "")]
         cats = ", ".join(c["nome"] for c in e.get("categorias", []))
         if cats:
-            linhas.append(("Categorias", cats))
+            linhas.append(("Grupos", cats))
         for c in e.get("campos", []):
             v = c.get("valor")
             if v not in (None, ""):

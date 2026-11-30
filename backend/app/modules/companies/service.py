@@ -80,7 +80,7 @@ def checar_referencias(db: Connection, *, porte_id, tipo_empresa_id, situacao_id
             fail(f"{nome} inválido(a) ou inativo(a).")
     for cid in categoria_ids or []:
         if not db.execute(text("SELECT 1 FROM categorias WHERE id = :i AND ativa = 1"), {"i": cid}).first():
-            fail("Categoria inválida ou inativa.")
+            fail("Grupo inválido ou inexistente.")
 
 
 def _converter(defn, valor):

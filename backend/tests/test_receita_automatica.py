@@ -56,13 +56,13 @@ def test_empresa_cadastrada_entra_pendente_e_e_verificada(login, owner_engine):
     d = c.get(f"/api/empresas/{e['id']}").json()
     assert d["receita_status"] == "ok" and d["receita_classificacao"] == "ativa" and d["receita_situacao"] == "ATIVA"
     assert d["receita_porte"] == "Microempresa" and d["receita_mei"] is True and d["receita_data_situacao"] == "2020-01-02"
-    assert d["porte_nome"] == "Microempresa"  # porte do sistema estava vazio: preenchido pela Receita
+    assert d["porte_nome"] == "MEI"  # porte do sistema estava vazio: preenchido pela Receita (optante pelo MEI → MEI)
 
 
 @pytest.mark.parametrize("sit,porte_rf,cls,porte_sistema", [
-    ("INAPTA", "EMPRESA DE PEQUENO PORTE", "inapta", "Pequena"),
-    ("BAIXADA", "DEMAIS", "inativa", None),  # 'Demais' não corresponde a um porte do sistema: só informado
-    ("SUSPENSA", "MICRO EMPRESA", "inativa", "Microempresa"),
+    ("INAPTA", "EMPRESA DE PEQUENO PORTE", "inapta", "EPP"),
+    ("BAIXADA", "DEMAIS", "inativa", "Demais"),
+    ("SUSPENSA", "MICRO EMPRESA", "inativa", "ME"),
 ])
 def test_classificacao_e_porte(login, owner_engine, sit, porte_rf, cls, porte_sistema):
     c, h = login()
@@ -75,11 +75,11 @@ def test_classificacao_e_porte(login, owner_engine, sit, porte_rf, cls, porte_si
 def test_porte_escolhido_manualmente_nao_e_sobrescrito(login, owner_engine):
     c, h = login()
     with owner_engine.begin() as db:
-        grande = db.execute(text("SELECT id FROM portes WHERE nome = 'Grande'")).scalar_one()
+        grande = db.execute(text("SELECT id FROM portes WHERE nome = 'Demais'")).scalar_one()
     e = criar(c, h, C1, porte_id=grande)
     rodar(Falsa({C1: ("ATIVA", "MICRO EMPRESA")}))
     d = emp(owner_engine, e["id"])
-    assert d["porte_nome"] == "Grande" and d["receita_porte"] == "Microempresa"
+    assert d["porte_nome"] == "Demais" and d["receita_porte"] == "Microempresa"
 
 
 def test_importacao_verifica_todas(login, owner_engine):
@@ -145,7 +145,7 @@ def test_verificar_agora_pelo_perfil(login, owner_engine):
     rc._instancia = Falsa({C1: ("INAPTA", "EMPRESA DE PEQUENO PORTE")})
     r = c.post(f"/api/receita/empresas/{e['id']}/verificar", headers=h)
     assert r.status_code == 200, r.text
-    assert r.json()["receita_classificacao"] == "inapta" and r.json()["porte_nome"] == "Pequena"
+    assert r.json()["receita_classificacao"] == "inapta" and r.json()["porte_nome"] == "EPP"
     rc._instancia = Falsa({C1: "fora"})
     assert c.post(f"/api/receita/empresas/{e['id']}/verificar", headers=h).status_code == 503
 
@@ -167,7 +167,7 @@ def test_consulta_manual_atualiza_empresa_cadastrada(login, owner_engine):
     rc._instancia = Falsa({C1: ("ATIVA", "MICRO EMPRESA")})
     assert c.get(f"/api/receita/cnpj/{C1}").status_code == 200
     d = emp(owner_engine, e["id"])
-    assert d["receita_status"] == "ok" and d["porte_nome"] == "Microempresa"
+    assert d["receita_status"] == "ok" and d["porte_nome"] == "ME"
 
 
 def test_visualizador_consulta_mas_nao_grava(login, owner_engine):

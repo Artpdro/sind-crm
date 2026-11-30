@@ -9,6 +9,7 @@ import Consultar from "./pages/Consultar";
 import EmpresaForm from "./pages/EmpresaForm";
 import EmpresaPerfil from "./pages/EmpresaPerfil";
 import Empresas from "./pages/Empresas";
+import Grupos from "./pages/Grupos";
 import Home from "./pages/Home";
 import Importar from "./pages/Importar";
 import Localizacao from "./pages/Localizacao";
@@ -59,6 +60,7 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
             <Route path="/consultar" element={<Protected><Consultar /></Protected>} />
             <Route path="/importar" element={<Protected><Role roles={["admin"]}><Importar /></Role></Protected>} />
             <Route path="/mapa" element={<Protected><Mapa /></Protected>} />
+            <Route path="/grupos" element={<Protected><Grupos /></Protected>} />
             <Route path="/relatorios" element={<Protected><Relatorios /></Protected>} />
             <Route path="/localizacao" element={<Protected><Role roles={["admin", "operador"]}><Localizacao /></Role></Protected>} />
             <Route path="/cadastros" element={<Protected><Role roles={["admin"]}><Cadastros /></Role></Protected>} />

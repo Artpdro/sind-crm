@@ -65,7 +65,7 @@ class EmpresaFields(Strict):
     @classmethod
     def _cats(cls, v):
         if v is not None and (any(i < 1 for i in v) or len(set(v)) != len(v)):
-            raise ValueError("Categorias inválidas ou repetidas.")
+            raise ValueError("Grupos inválidos ou repetidos.")
         return v
 
 

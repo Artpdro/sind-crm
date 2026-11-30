@@ -22,7 +22,10 @@ function Barras({ titulo, dados, rotulo = (k: string) => k }: { titulo: string; 
 }
 
 export default function Relatorios() {
-  const [f, setF] = useState({ inicio: hoje(-6), fim: hoje(), tipo: "", usuario_id: "", situacao_id: "", cidade: "" });
+  const [f, setF] = useState({ inicio: hoje(-6), fim: hoje(), usuario_id: "", situacao_id: "", cidade: "" });
+  const TODOS = Object.keys(TIPOS_INTERACAO);
+  const [tipos, setTipos] = useState<string[]>(TODOS);
+  const alternar = (k: string) => setTipos(tipos.includes(k) ? tipos.filter((t) => t !== k) : TODOS.filter((t) => t === k || tipos.includes(t)));
   const [dados, setDados] = useState<Resp | null>(null); const [pagina, setPagina] = useState(1);
   const [err, setErr] = useState(""); const [gerando, setGerando] = useState(false); const [carregando, setCarregando] = useState(false);
   const [usuarios, setUsuarios] = useState<{ id: number; username: string }[]>([]); const [sit, setSit] = useState<Opcao[]>([]);
@@ -34,16 +37,18 @@ export default function Relatorios() {
 
   const params = (extra: Record<string, string> = {}) => {
     const p = new URLSearchParams({ inicio: f.inicio, fim: f.fim, ...extra });
-    for (const k of ["tipo", "usuario_id", "situacao_id", "cidade"] as const) if (f[k].trim()) p.set(k, f[k].trim());
+    for (const k of ["usuario_id", "situacao_id", "cidade"] as const) if (f[k].trim()) p.set(k, f[k].trim());
+    if (tipos.length < TODOS.length) for (const t of tipos) p.append("tipo", t);  // todos marcados = sem filtro
     return p;
   };
   const carregar = async (pg: number) => {
+    if (!tipos.length) { setErr("Marque pelo menos um tipo de interação."); return; }
     setErr(""); setCarregando(true);
     try { setDados(await api<Resp>(`/api/relatorios/atividades?${params({ page: String(pg), page_size: "25" })}`)); setPagina(pg); }
     catch (e) { setErr((e as Error).message); setDados(null); } finally { setCarregando(false); }
   };
   const enviar = (e: FormEvent) => { e.preventDefault(); void carregar(1); };
-  const pdf = async () => { setGerando(true); setErr(""); try { await baixar(`/api/relatorios/atividades.pdf?${params()}`); } catch (e) { setErr((e as Error).message); } finally { setGerando(false); } };
+  const pdf = async () => { if (!tipos.length) { setErr("Marque pelo menos um tipo de interação."); return; } setGerando(true); setErr(""); try { await baixar(`/api/relatorios/atividades.pdf?${params()}`); } catch (e) { setErr((e as Error).message); } finally { setGerando(false); } };
   const set = (k: keyof typeof f) => (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value });
   const paginas = dados ? Math.max(1, Math.ceil(dados.resumo.total / 25)) : 1;
 
@@ -56,11 +61,17 @@ export default function Relatorios() {
         <div className="form-grid">
           <label>De<input type="date" required value={f.inicio} max={f.fim} onChange={set("inicio")} /></label>
           <label>Até<input type="date" required value={f.fim} min={f.inicio} onChange={set("fim")} /></label>
-          <label>Tipo de atividade<select value={f.tipo} onChange={set("tipo")}><option value="">Todos</option>{Object.entries(TIPOS_INTERACAO).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
           <label>Responsável<select value={f.usuario_id} onChange={set("usuario_id")}><option value="">Todos</option>{usuarios.map((u) => <option key={u.id} value={u.id}>{u.username}</option>)}</select></label>
           <label>Situação atual da empresa<select value={f.situacao_id} onChange={set("situacao_id")}><option value="">Todas</option>{sit.map((o) => <option key={o.id} value={o.id}>{o.nome}</option>)}</select></label>
           <label>Cidade<input value={f.cidade} onChange={set("cidade")} maxLength={150} /></label>
         </div>
+        <fieldset className="tipos-interacao"><legend>Tipos de interação a mostrar</legend>
+          {Object.entries(TIPOS_INTERACAO).map(([k, v]) => <label key={k} className="check"><input type="checkbox" checked={tipos.includes(k)} onChange={() => alternar(k)} />{v}</label>)}
+          <span className="row" style={{ gap: 6 }}>
+            <button type="button" className="btn btn-ghost" onClick={() => setTipos(TODOS)}>Marcar todos</button>
+            <button type="button" className="btn btn-ghost" onClick={() => setTipos([])}>Desmarcar todos</button>
+          </span>
+        </fieldset>
         <div className="row">
           <div className="row">
             <button className="btn btn-primary" disabled={carregando}>{carregando ? "Buscando…" : "Ver atividades"}</button>
