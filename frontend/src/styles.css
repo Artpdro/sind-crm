@@ -161,3 +161,4 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 14px 0; }
 .sit-ativa { background: #15803d; } .sit-inapta { background: #b45309; } .sit-inativa { background: #b42318; } .sit-desconhecida { background: #6b7280; }
 .receita-dados { margin-top: 12px; }
 @media (min-width: 700px) { .receita-dados { grid-template-columns: 180px 1fr; } }
+.row.exportar { justify-content: flex-start; margin: 4px 0 12px; }

@@ -30,6 +30,7 @@ class Filtros:
     revisao: bool | None = None
     geocode_status: str | None = None
     campos: list[str] = field(default_factory=list)
+    sem_porte: bool = False  # porte não informado no cadastro
 
 
 def filtros_query(q: str | None = Query(None, max_length=100), rua: str | None = Query(None, max_length=300),
@@ -39,9 +40,9 @@ def filtros_query(q: str | None = Query(None, max_length=100), rua: str | None =
                   situacao_id: int | None = Query(None, ge=1), porte_id: int | None = Query(None, ge=1),
                   tipo_empresa_id: int | None = Query(None, ge=1), categoria_id: int | None = Query(None, ge=1),
                   revisao: bool | None = Query(None), geocode_status: StatusGeo | None = Query(None),
-                  campo: list[str] = Query(default_factory=list, max_length=10)) -> Filtros:
+                  campo: list[str] = Query(default_factory=list, max_length=10), sem_porte: bool = Query(False)) -> Filtros:
     return Filtros(q, rua, bairro, numero, cidade, paridade, situacao_id, porte_id, tipo_empresa_id, categoria_id,
-                   revisao, geocode_status, campo)
+                   revisao, geocode_status, campo, sem_porte)
 
 
 def _contem(v: str) -> str:
@@ -108,6 +109,8 @@ def montar(db: Connection, f: Filtros, ignorar_paridade: bool = False) -> tuple[
         if val is not None:
             where.append(f"{col} = :{nome}")
             p[nome] = val
+    if f.sem_porte and f.porte_id is None:
+        where.append("e.porte_id IS NULL")
     if f.categoria_id is not None:
         where.append("EXISTS (SELECT 1 FROM empresa_categorias x WHERE x.empresa_id = e.id AND x.categoria_id = :cat)")
         p["cat"] = f.categoria_id

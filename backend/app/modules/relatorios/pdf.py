@@ -343,3 +343,113 @@ def gerar_atividades(*, titulo: str, criterios: list[tuple[str, str]], resumo: d
             el.append(Paragraph("Lista limitada às primeiras atividades do período; refine o período ou os filtros para ver as demais.", st["muted"]))
     doc.build(el, onFirstPage=rodape, onLaterPages=rodape)
     return buf.getvalue()
+
+
+CLASSE_RF = {"ativa": ("ATIVA", "#15803d", "A empresa está regular perante a Receita Federal."),
+             "inapta": ("INAPTA", "#b45309", "Inscrição inapta: em geral por omissão de declarações ou endereço não localizado. A empresa pode regularizar."),
+             "inativa": ("INATIVA", "#b91c1c", "Inscrição baixada, suspensa ou nula: a empresa não está em atividade perante a Receita."),
+             "desconhecida": ("NÃO INFORMADA", "#6b7280", "O serviço não informou a situação cadastral.")}
+
+
+def _dia(d: str | None) -> str:
+    return "/".join(reversed(d.split("-"))) if d else "—"
+
+
+def _tabela_dados(linhas: list[tuple[str, str]], st) -> Table:
+    t = Table([[Paragraph(esc(k), st["s"]), Paragraph(esc(v) or "—", st["n"])] for k, v in linhas], colWidths=[42 * mm, LARGURA - 42 * mm])
+    t.setStyle(TableStyle([("GRID", (0, 0), (-1, -1), 0.3, colors.HexColor("#c5d1de")), ("BACKGROUND", (0, 0), (0, -1), colors.HexColor("#f6f9fc")),
+                           ("VALIGN", (0, 0), (-1, -1), "TOP"), ("TOPPADDING", (0, 0), (-1, -1), 3), ("BOTTOMPADDING", (0, 0), (-1, -1), 3)]))
+    return t
+
+
+def gerar_ficha(*, cnpj: str, receita: dict | None, receita_status: str, empresa: dict | None, interacoes: list[dict], usuario: str, agora: str) -> bytes:
+    """Ficha da empresa pesquisada na aba Consultar: situação na Receita Federal + cadastro no sistema + últimas interações.
+    receita_status: ok | nao_encontrado | indisponivel | desligada."""
+    st = _estilos()
+    buf = io.BytesIO()
+
+    def rodape(canvas, doc):
+        canvas.saveState()
+        canvas.setFont("Helvetica", 7)
+        canvas.setFillColor(colors.HexColor("#555555"))
+        canvas.drawString(15 * mm, 9 * mm, limpar(f"Sindnorte · gerado em {agora} por {usuario} · documento com dados pessoais: uso interno"))
+        canvas.drawRightString(A4[0] - 15 * mm, 9 * mm, f"Página {doc.page}")
+        canvas.setStrokeColor(DOURADO)
+        canvas.setLineWidth(1.2)
+        canvas.line(15 * mm, A4[1] - 12 * mm, A4[0] - 15 * mm, A4[1] - 12 * mm)
+        canvas.restoreState()
+
+    titulo = f"Consulta de empresa — CNPJ {cnpj_fmt(cnpj)}"
+    doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=15 * mm, rightMargin=15 * mm, topMargin=17 * mm, bottomMargin=15 * mm,
+                            title=limpar(titulo), author="Sindnorte", subject="Consulta de empresa")
+    el: list = _cabecalho(titulo, agora, usuario, st)
+
+    el.append(Paragraph("Situação na Receita Federal", st["h2"]))
+    if receita_status == "ok" and receita:
+        rot, cor, explica = CLASSE_RF.get(receita["classificacao"], CLASSE_RF["desconhecida"])
+        selo = Table([[Paragraph(f"<b>{rot}</b>", ParagraphStyle("selo", parent=st["n"], fontName="Helvetica-Bold", fontSize=13, textColor=colors.white, leading=16))]],
+                     colWidths=[45 * mm], style=[("BACKGROUND", (0, 0), (-1, -1), _cor(cor)), ("ALIGN", (0, 0), (-1, -1), "CENTER"),
+                                                 ("TOPPADDING", (0, 0), (-1, -1), 4), ("BOTTOMPADDING", (0, 0), (-1, -1), 5)])
+        selo.hAlign = "LEFT"
+        porte = (receita.get("porte") or "Não informado") + (" (optante pelo MEI)" if receita.get("mei") else "")
+        linhas = [("CNPJ", cnpj_fmt(receita["cnpj"])), ("Razão social", receita.get("razao_social") or "")]
+        if receita.get("nome_fantasia"):
+            linhas.append(("Nome fantasia", receita["nome_fantasia"]))
+        linhas += [("Situação cadastral", receita.get("situacao") or ""), ("Porte", porte), ("Data da situação", _dia(receita.get("data_situacao")))]
+        if receita.get("motivo_situacao"):
+            linhas.append(("Motivo", receita["motivo_situacao"]))
+        if receita.get("situacao_especial"):
+            linhas.append(("Situação especial", receita["situacao_especial"]))
+        linhas.append(("Município", " - ".join(x for x in (receita.get("municipio"), receita.get("uf")) if x)))
+        if receita.get("data_abertura"):
+            linhas.append(("Abertura", _dia(receita["data_abertura"])))
+        quando = (datetime.fromtimestamp(receita["consultado_em"], timezone.utc) - timedelta(hours=3)).strftime("%d/%m/%Y %H:%M")
+        el += [selo, Spacer(1, 3), Paragraph(esc(explica), st["muted"]), Spacer(1, 4), _tabela_dados(linhas, st),
+               Paragraph(esc(f"Fonte: dados abertos da Receita Federal via {receita.get('fonte')} · consultado em {quando}"), st["muted"])]
+    else:
+        msg = {"nao_encontrado": "CNPJ não encontrado na base da Receita Federal.",
+               "desligada": "A consulta à Receita Federal está desligada neste sistema.",
+               }.get(receita_status, "Não foi possível consultar a Receita Federal no momento em que este documento foi gerado.")
+        el.append(Paragraph(esc(msg), st["n"]))
+
+    el.append(Paragraph("Cadastro no sistema", st["h2"]))
+    if not empresa:
+        el.append(Paragraph(esc(f"Nenhuma empresa cadastrada no sistema com o CNPJ {cnpj_fmt(cnpj)}."), st["n"]))
+    else:
+        e = empresa
+        rua = ", ".join(x for x in (e.get("rua"), e.get("numero"), e.get("complemento")) if x)
+        local = " · ".join(x for x in (e.get("bairro"), e.get("cidade") and (e["cidade"] + (("/" + e["estado"]) if e.get("estado") else "")), cep_fmt(e.get("cep"))) if x)
+        emails = ", ".join(x for x in [e.get("email")] + list(e.get("emails_adicionais") or []) if x)
+        linhas = [("Nome / razão social", e.get("nome") or "")]
+        if e.get("nome_fantasia"):
+            linhas.append(("Nome fantasia", e["nome_fantasia"]))
+        linhas += [("Endereço", " — ".join(x for x in (rua, local) if x)), ("E-mail", emails),
+                   ("Telefones", " · ".join(x for x in (fone_fmt(e.get("celular")), fone_fmt(e.get("fone"))) if x)),
+                   ("Situação (sistema)", e.get("situacao_nome") or ""), ("Porte", e.get("porte_nome") or ""), ("Tipo", e.get("tipo_nome") or "")]
+        cats = ", ".join(c["nome"] for c in e.get("categorias", []))
+        if cats:
+            linhas.append(("Categorias", cats))
+        for c in e.get("campos", []):
+            v = c.get("valor")
+            if v not in (None, ""):
+                linhas.append((c["rotulo"], ("Sim" if v else "Não") if c["tipo"] == "booleano" else (_dia(v) if c["tipo"] == "data" else str(v))))
+        if e.get("informacoes_adicionais"):
+            linhas.append(("Informações adicionais", e["informacoes_adicionais"][:1500]))
+        linhas.append(("Cadastrada em", data_local(e.get("created_at"))))
+        el.append(_tabela_dados(linhas, st))
+
+        el.append(Paragraph("Últimas interações", st["h2"]))
+        if not interacoes:
+            el.append(Paragraph("Sem interações registradas.", st["n"]))
+        else:
+            cab = [Paragraph(x, st["cab"]) for x in ("Data/hora", "Tipo / responsável", "Descrição")]
+            linhas_i = [cab] + [[Paragraph(esc(data_local(i["data_interacao"])), st["s"]),
+                                 Paragraph(f"{esc(TIPOS.get(i['tipo'], i['tipo']))}<br/>{esc(i['usuario'])}", st["s"]),
+                                 Paragraph(esc(i["descricao"][:600] + ("…" if len(i["descricao"]) > 600 else "")), st["s"])] for i in interacoes]
+            tab = Table(linhas_i, colWidths=[28 * mm, 32 * mm, LARGURA - 60 * mm], repeatRows=1)
+            tab.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, 0), AZUL), ("VALIGN", (0, 0), (-1, -1), "TOP"), ("GRID", (0, 0), (-1, -1), 0.3, colors.HexColor("#c5d1de")),
+                                     ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f6f9fc")]),
+                                     ("TOPPADDING", (0, 0), (-1, -1), 3), ("BOTTOMPADDING", (0, 0), (-1, -1), 3)]))
+            el.append(tab)
+    doc.build(el, onFirstPage=rodape, onLaterPages=rodape)
+    return buf.getvalue()

@@ -48,6 +48,8 @@ def _criterios_empresas(db: Connection, f: Filtros) -> list[tuple[str, str]]:
     for rot, tab, v in (("Situação", "situacoes", f.situacao_id), ("Porte", "portes", f.porte_id), ("Tipo de empresa", "tipos_empresa", f.tipo_empresa_id), ("Categoria", "categorias", f.categoria_id)):
         if v is not None:
             c.append((rot, _nome(db, tab, v) or f"#{v}"))
+    if f.sem_porte and f.porte_id is None:
+        c.append(("Porte", "Não informado"))
     if f.revisao:
         c.append(("Cadastro", "Apenas empresas marcadas para revisão"))
     if f.geocode_status:
@@ -205,3 +207,42 @@ def atividades_pdf(request: Request, a: _Atv = Depends(_consulta_atv), user=Depe
     audit.record(db, request, "relatorio_pdf_atividades", user_id=user.user_id, username=user.username, details={"atividades": resumo["total"], "inicio": str(inicio), "fim": str(fim)})
     db.commit()
     return _pdf_resposta(conteudo, "relatorio-atividades")
+
+
+@router.get("/consulta.pdf")
+def consulta_pdf(request: Request, cnpj: str = Query(..., max_length=30), user=Depends(sessions.current_user), db: Connection = Depends(get_db)):
+    """Exporta a empresa pesquisada na aba Consultar: situação na Receita (usa a consulta recente em cache) + cadastro no sistema."""
+    from app.modules.companies import normalizers as nz
+    from app.modules.receita.client import CnpjNaoEncontrado, ReceitaIndisponivel, get_consulta
+    try:
+        normalizado = nz.normalize_cnpj(cnpj)
+    except ValueError as e:
+        raise HTTPException(status_code=422, detail=str(e))
+    if not normalizado:
+        raise HTTPException(status_code=422, detail="Informe o CNPJ.")
+    if not ratelimit.allow(db, "pdf_consulta", str(user.user_id), 60, 3600):
+        raise HTTPException(status_code=429, detail="Muitos documentos em pouco tempo. Aguarde alguns minutos.")
+    row = db.execute(text(csvc.BASE_SELECT + "WHERE e.cnpj = :c AND e.deleted_at IS NULL"), {"c": normalizado}).mappings().first()
+    empresa, interacoes = None, []
+    if row:
+        empresa = csvc._base(row)
+        empresa["categorias"] = csvc.categorias_de(db, [empresa["id"]]).get(empresa["id"], [])
+        empresa["campos"] = csvc.campos_de(db, empresa["id"])
+        interacoes = [dict(r) for r in db.execute(text(
+            "SELECT i.tipo, i.descricao, i.data_interacao, u.username AS usuario FROM interacoes i JOIN users u ON u.id = i.usuario_id "
+            "WHERE i.empresa_id = :e ORDER BY i.data_interacao DESC, i.id DESC LIMIT 10"), {"e": empresa["id"]}).mappings()]
+    db.commit()  # libera o banco antes da chamada externa
+    receita, status = None, "desligada"
+    if get_settings().receita_consulta:
+        try:
+            receita, status = get_consulta().consultar(normalizado, usar_cache=True).to_dict(), "ok"  # a tela acabou de consultar: vem do cache
+        except CnpjNaoEncontrado:
+            status = "nao_encontrado"
+        except ReceitaIndisponivel:
+            status = "indisponivel"
+    conteudo = pdf.gerar_ficha(cnpj=normalizado, receita=receita, receita_status=status, empresa=empresa, interacoes=interacoes,
+                               usuario=user.username, agora=_agora())
+    audit.record(db, request, "relatorio_pdf_consulta", user_id=user.user_id, username=user.username, entity_type="empresa" if empresa else None,
+                 entity_id=empresa["id"] if empresa else None, details={"cnpj": normalizado, "receita": status})
+    db.commit()
+    return _pdf_resposta(conteudo, f"consulta-{normalizado}")
