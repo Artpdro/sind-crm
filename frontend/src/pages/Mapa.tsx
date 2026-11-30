@@ -28,7 +28,7 @@ export default function Mapa() {
 
   useEffect(() => {
     Promise.all([api<Opcao[]>("/api/cadastros/situacoes"), api<Opcao[]>("/api/cadastros/portes"), api<Opcao[]>("/api/cadastros/tipos-empresa"),
-      api<Opcao[]>("/api/cadastros/categorias"), api<Campo[]>("/api/campos")]).then(([sit, porte, tipo, cat, campos]) => setL({ sit, porte, tipo, cat, campos })).catch((e) => setErr(e.message));
+      api<Opcao[]>("/api/grupos"), api<Campo[]>("/api/campos")]).then(([sit, porte, tipo, cat, campos]) => setL({ sit, porte, tipo, cat, campos })).catch((e) => setErr(e.message));
   }, []);
 
   // Marcadores: vêm das coordenadas JÁ GRAVADAS no banco (o mapa nunca geocodifica). Se houver mais que o limite, carrega só a área visível.
@@ -64,7 +64,7 @@ export default function Mapa() {
           <label>Número<input value={f.numero} onChange={set("numero")} maxLength={60} /></label>
           <label>Cidade<input value={f.cidade} onChange={set("cidade")} maxLength={150} /></label>
           <label>Filtrar número por:<select value={f.paridade} onChange={set("paridade")}><option value="todos">Todos</option><option value="pares">Apenas números pares</option><option value="impares">Apenas números ímpares</option></select></label>
-          {sel_("situacao_id", "Situação", L.sit)}{sel_("porte_id", "Porte", L.porte)}{sel_("tipo_empresa_id", "Tipo de empresa", L.tipo)}{sel_("categoria_id", "Categoria", L.cat)}
+          {sel_("situacao_id", "Situação", L.sit)}{sel_("porte_id", "Porte", L.porte)}{sel_("tipo_empresa_id", "Tipo de empresa", L.tipo)}{sel_("categoria_id", "Grupo", L.cat)}
           {L.campos.map((c) => (
             <label key={c.chave}>{c.rotulo}
               {c.tipo === "booleano" ? <select value={f.campos[c.chave] ?? ""} onChange={(e) => setF({ ...f, campos: { ...f.campos, [c.chave]: e.target.value } })}><option value="">Todos</option><option value="sim">Sim</option><option value="nao">Não</option></select>

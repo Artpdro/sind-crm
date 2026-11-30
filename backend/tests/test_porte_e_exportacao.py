@@ -18,7 +18,7 @@ def _porte(owner_engine, nome):
 
 def test_filtra_por_porte_e_sem_porte(login, owner_engine):
     c, h = login()
-    me, gr = _porte(owner_engine, "Microempresa"), _porte(owner_engine, "Grande")
+    me, gr = _porte(owner_engine, "ME"), _porte(owner_engine, "Demais")
     for nome, p in (("Micro A", me), ("Micro B", me), ("Grande C", gr), ("Sem D", None)):
         assert c.post("/api/empresas", json={"nome": nome, "porte_id": p}, headers=h).status_code == 201
     nomes = lambda qs: sorted(e["nome"] for e in c.get(f"/api/empresas?{qs}").json()["itens"])
@@ -26,7 +26,7 @@ def test_filtra_por_porte_e_sem_porte(login, owner_engine):
     assert nomes(f"porte_id={gr}") == ["Grande C"]
     assert nomes("sem_porte=true") == ["Sem D"]
     assert len(nomes("")) == 4
-    assert c.get(f"/api/empresas?porte_id={me}").json()["itens"][0]["porte_nome"] == "Microempresa"
+    assert c.get(f"/api/empresas?porte_id={me}").json()["itens"][0]["porte_nome"] == "ME"
 
 
 def test_pdf_da_busca_respeita_filtro_de_porte(login, owner_engine):

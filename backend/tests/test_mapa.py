@@ -139,16 +139,16 @@ def test_filtros_combinados_porte_tipo_situacao_categoria(cli, owner_engine):
         porte = {r[0]: r[1] for r in db.execute(text("SELECT nome, id FROM portes"))}
         tipo = {r[0]: r[1] for r in db.execute(text("SELECT nome, id FROM tipos_empresa"))}
         cat = _cats(db, "Alimentação")
-        a = E(db, "A", situacao_id=sit["Em acompanhamento"], porte_id=porte["Pequena"], tipo_empresa_id=tipo["Matriz"])
-        b = E(db, "B", situacao_id=sit["Em acompanhamento"], porte_id=porte["Grande"], tipo_empresa_id=tipo["Matriz"])
-        c2 = E(db, "C", situacao_id=sit["Ativa"], porte_id=porte["Pequena"], tipo_empresa_id=tipo["Filial"])
+        a = E(db, "A", situacao_id=sit["Em acompanhamento"], porte_id=porte["EPP"], tipo_empresa_id=tipo["Matriz"])
+        b = E(db, "B", situacao_id=sit["Em acompanhamento"], porte_id=porte["Demais"], tipo_empresa_id=tipo["Matriz"])
+        c2 = E(db, "C", situacao_id=sit["Ativa"], porte_id=porte["EPP"], tipo_empresa_id=tipo["Filial"])
         db.execute(text("INSERT INTO empresa_categorias VALUES (:e, :c)"), {"e": a, "c": cat})
     base = dict(cidade="Paulista", bairro="Centro")
-    assert ids(mapa(cli, **base, porte_id=porte["Pequena"], situacao_id=sit["Em acompanhamento"])) == [a]
+    assert ids(mapa(cli, **base, porte_id=porte["EPP"], situacao_id=sit["Em acompanhamento"])) == [a]
     assert ids(mapa(cli, **base, tipo_empresa_id=tipo["Matriz"])) == sorted([a, b])
     assert ids(mapa(cli, categoria_id=cat)) == [a]
-    assert ids(mapa(cli, situacao_id=sit["Ativa"], porte_id=porte["Pequena"], tipo_empresa_id=tipo["Filial"])) == [c2]
-    assert mapa(cli, situacao_id=sit["Ativa"], porte_id=porte["Grande"])["total"] == 0
+    assert ids(mapa(cli, situacao_id=sit["Ativa"], porte_id=porte["EPP"], tipo_empresa_id=tipo["Filial"])) == [c2]
+    assert mapa(cli, situacao_id=sit["Ativa"], porte_id=porte["Demais"])["total"] == 0
 
 
 def test_campos_personalizados_como_filtro(cli, owner_engine):
@@ -274,13 +274,13 @@ def test_o_mapa_nunca_chama_o_geocodificador_nem_a_rede(cli, owner_engine, monke
 def test_popup_do_marcador_e_o_minimo_necessario(cli, owner_engine):
     with owner_engine.begin() as db:
         sid = db.execute(text("SELECT id FROM situacoes WHERE nome='Ativa'")).scalar_one()
-        pid = db.execute(text("SELECT id FROM portes WHERE nome='Pequena'")).scalar_one()
+        pid = db.execute(text("SELECT id FROM portes WHERE nome='EPP'")).scalar_one()
         cid = db.execute(text("INSERT INTO categorias (nome) VALUES ('Alimentação') RETURNING id")).scalar_one()
         i = E(db, "PADARIA", nome_fantasia="Padaria do Zé", cnpj="12884495000148", situacao_id=sid, porte_id=pid, email="x@y.com", celular="81999990000")
         db.execute(text("INSERT INTO empresa_categorias VALUES (:e,:c)"), {"e": i, "c": cid})
         gone = E(db, "excluida", deleted_at="2026-01-01 00:00:00.000")
     r = cli.get(f"/api/mapa/empresas/{i}").json()
-    assert (r["nome"], r["nome_fantasia"], r["cnpj"], r["situacao_nome"], r["porte_nome"]) == ("PADARIA", "Padaria do Zé", "12884495000148", "Ativa", "Pequena")
+    assert (r["nome"], r["nome_fantasia"], r["cnpj"], r["situacao_nome"], r["porte_nome"]) == ("PADARIA", "Padaria do Zé", "12884495000148", "Ativa", "EPP")
     assert r["categorias"] == [{"id": cid, "nome": "Alimentação"}] and r["rua"] == "Rua Marcondes"
     assert "email" not in r and "celular" not in r and "fone" not in r
     assert cli.get(f"/api/mapa/empresas/{gone}").status_code == 404 and cli.get("/api/mapa/empresas/99999").status_code == 404

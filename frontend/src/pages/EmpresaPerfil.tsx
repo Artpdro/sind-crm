@@ -88,7 +88,7 @@ export default function EmpresaPerfil() {
         <article className="card"><h2>Dados da empresa</h2><dl>
           <dt>Nome Fantasia</dt><dd><V v={e.nome_fantasia} /></dd><dt>CNPJ</dt><dd>{fmtCnpj(e.cnpj)}</dd>
           <dt>Porte</dt><dd><V v={e.porte_nome} /></dd><dt>Tipo</dt><dd><V v={e.tipo_nome} /></dd>
-          <dt>Categoria</dt><dd>{e.categorias.length ? e.categorias.map((c) => c.nome).join(", ") : "—"}</dd>
+          <dt>Grupos</dt><dd>{e.categorias.length ? e.categorias.map((c) => c.nome).join(", ") : "—"}</dd>
           <dt>Situação</dt><dd>{e.situacao_nome ? <span className="badge" style={{ background: e.situacao_cor ?? "#6b7280" }}>{e.situacao_nome}</span> : "—"}</dd></dl></article>
         <article className="card"><h2>Receita Federal</h2><dl>
           <dt>Situação cadastral</dt><dd><ReceitaBadge e={e} /></dd>

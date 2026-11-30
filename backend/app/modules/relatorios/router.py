@@ -45,7 +45,7 @@ def _criterios_empresas(db: Connection, f: Filtros) -> list[tuple[str, str]]:
             c.append((rot, v.strip()))
     if f.paridade != "todos":
         c.append(("Filtrar número por", "Apenas números pares" if f.paridade == "pares" else "Apenas números ímpares"))
-    for rot, tab, v in (("Situação", "situacoes", f.situacao_id), ("Porte", "portes", f.porte_id), ("Tipo de empresa", "tipos_empresa", f.tipo_empresa_id), ("Categoria", "categorias", f.categoria_id)):
+    for rot, tab, v in (("Situação", "situacoes", f.situacao_id), ("Porte", "portes", f.porte_id), ("Tipo de empresa", "tipos_empresa", f.tipo_empresa_id), ("Grupo", "categorias", f.categoria_id)):
         if v is not None:
             c.append((rot, _nome(db, tab, v) or f"#{v}"))
     if f.sem_porte and f.porte_id is None:
@@ -134,14 +134,16 @@ def _periodo(inicio: date, fim: date) -> tuple[str, str]:
 
 
 class _Atv:
-    def __init__(self, inicio: date, fim: date, tipo: str | None, usuario_id: int | None, situacao_id: int | None, cidade: str | None):
+    def __init__(self, inicio: date, fim: date, tipo: list[str], usuario_id: int | None, situacao_id: int | None, cidade: str | None):
         self.inicio, self.fim_dia, self.tipo, self.usuario_id, self.situacao_id, self.cidade = inicio, fim, tipo, usuario_id, situacao_id, cidade
         self.ini, self.fim = _periodo(inicio, fim)
         self.where = ["i.data_interacao >= :ini", "i.data_interacao < :fim", "e.deleted_at IS NULL"]
         self.p: dict = {"ini": self.ini, "fim": self.fim}
-        if tipo:
-            self.where.append("i.tipo = :tipo")
-            self.p["tipo"] = tipo
+        tipo = list(dict.fromkeys(tipo or []))
+        self.tipo = tipo
+        if tipo and len(tipo) < len(TIPOS):  # todos marcados = sem filtro
+            self.where.append("i.tipo IN (" + ", ".join(f":tp{n}" for n in range(len(tipo))) + ")")  # só placeholders
+            self.p.update({f"tp{n}": t for n, t in enumerate(tipo)})
         if usuario_id:
             self.where.append("i.usuario_id = :uid")
             self.p["uid"] = usuario_id
@@ -163,7 +165,7 @@ def _resumo_atv(db: Connection, a: _Atv) -> dict:
             "por_dia": dict(sorted(agrupa(f"strftime('%Y-%m-%d', datetime(substr(i.data_interacao, 1, 19), '-{FUSO_H} hours'))").items()))}
 
 
-def _consulta_atv(inicio: date = Query(...), fim: date = Query(...), tipo: Literal[TIPOS] | None = Query(None), usuario_id: int | None = Query(None, ge=1),  # type: ignore[valid-type]
+def _consulta_atv(inicio: date = Query(...), fim: date = Query(...), tipo: list[Literal[TIPOS]] = Query(default_factory=list, max_length=len(TIPOS)), usuario_id: int | None = Query(None, ge=1),  # type: ignore[valid-type]
                   situacao_id: int | None = Query(None, ge=1), cidade: str | None = Query(None, max_length=150)) -> _Atv:
     return _Atv(inicio, fim, tipo, usuario_id, situacao_id, cidade)
 
@@ -194,8 +196,8 @@ def atividades_pdf(request: Request, a: _Atv = Depends(_consulta_atv), user=Depe
     rows = db.execute(text("SELECT i.id, i.data_interacao, i.tipo, i.descricao, i.observacoes, u.username AS usuario, e.nome, e.nome_fantasia, e.cnpj, e.bairro, e.cidade, "  # nosec B608
                            "s.nome AS situacao_resultante " + a.FROM + "WHERE " + a.w + " ORDER BY i.data_interacao, i.id LIMIT :lim"), {**a.p, "lim": lim + 1}).mappings().all()
     crit = [("Período", f"{inicio.strftime('%d/%m/%Y')} a {fim.strftime('%d/%m/%Y')} (horário de Recife)")]
-    if tipo:
-        crit.append(("Tipo de atividade", pdf.TIPOS.get(tipo, tipo)))
+    if tipo and len(tipo) < len(TIPOS):
+        crit.append(("Tipos de atividade", ", ".join(pdf.TIPOS.get(t, t) for t in tipo)))
     if usuario_id:
         crit.append(("Responsável", db.execute(text("SELECT username FROM users WHERE id = :i"), {"i": usuario_id}).scalar() or f"#{usuario_id}"))
     if situacao_id:

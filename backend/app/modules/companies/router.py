@@ -1,4 +1,5 @@
 import json
+from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
@@ -60,13 +61,23 @@ def consultar_cnpj(cnpj: str, user=Depends(sessions.current_user), db: Connectio
 
 
 # ───────── Listagem paginada ─────────
+ORDENS = {  # fragmentos fixos (nada vem do usuário além da chave)
+    # A–Z: sem diferenciar acentos/maiúsculas; nomes que começam com número (ex.: MEI "12.345.678 FULANO") vão para o fim
+    "nome": "(unaccent(e.nome) GLOB '[0-9]*'), unaccent(e.nome), e.id",
+    "nome_desc": "(unaccent(e.nome) GLOB '[0-9]*') DESC, unaccent(e.nome) DESC, e.id DESC",
+    "fantasia": "(e.nome_fantasia IS NULL OR e.nome_fantasia = ''), unaccent(COALESCE(e.nome_fantasia, '')), unaccent(e.nome), e.id",
+    "recentes": "e.created_at DESC, e.id DESC",
+}
+
+
 @router.get("")
 def listar(f: Filtros = Depends(filtros_query), page: int = Query(1, ge=1, le=100000), page_size: int = Query(25, ge=1, le=100),
+           ordem: Literal["nome", "nome_desc", "fantasia", "recentes"] = Query("nome"),
            user=Depends(sessions.current_user), db: Connection = Depends(get_db)):
     w, p = montar(db, f)  # fragmentos fixos; valores sempre como parâmetros
     total = db.execute(text("SELECT count(*) FROM empresas e WHERE " + w), p).scalar_one()  # nosec B608
     rows = db.execute(text(svc.BASE_SELECT + "WHERE " + w +  # nosec B608
-                           " ORDER BY e.nome COLLATE NOCASE, e.id LIMIT :lim OFFSET :off"),
+                           " ORDER BY " + ORDENS[ordem] + " LIMIT :lim OFFSET :off"),
                       {**p, "lim": page_size, "off": (page - 1) * page_size}).mappings().all()
     itens = [svc._base(r) for r in rows]
     cats = svc.categorias_de(db, [i["id"] for i in itens])

@@ -3,27 +3,31 @@
 Usado pela verificação automática (fila em segundo plano: toda empresa cadastrada ou importada entra como 'pendente')
 e pelo botão "Verificar agora" do perfil.
 
-Porte do sistema: se a empresa ainda NÃO tem porte escolhido, ele é preenchido pelo porte da Receita
-(Microempresa → "Microempresa"; Empresa de Pequeno Porte → "Pequena"). "Demais" não corresponde a um porte do sistema
-(pode ser Média ou Grande), então fica só informado. Porte escolhido manualmente nunca é sobrescrito."""
+Porte do sistema: os portes são os mesmos da Receita (MEI, ME, EPP e Demais). Se a empresa ainda NÃO tem porte escolhido,
+ele é preenchido pela Receita (optante pelo MEI → "MEI"). Porte escolhido manualmente nunca é sobrescrito."""
 from sqlalchemy import Connection, text
 
 from app import timeutil
 from app.modules.receita.client import CnpjNaoEncontrado, ConsultaReceita, ReceitaIndisponivel, Situacao
 
 MAX_TENTATIVAS = 5
-PORTE_SISTEMA = {"Microempresa": ("Microempresa", "Micro", "ME"), "Empresa de Pequeno Porte": ("Pequena", "Pequeno Porte", "EPP")}
+PORTE_SISTEMA = {"Microempresa": "ME", "Empresa de Pequeno Porte": "EPP", "Demais": "Demais"}
 
 _LIMPAR = ("receita_classificacao = NULL, receita_situacao = NULL, receita_data_situacao = NULL, receita_motivo = NULL, "
            "receita_porte = NULL, receita_mei = NULL, receita_razao_social = NULL, receita_fonte = NULL")
 
 
-def _porte_id(db: Connection, porte_receita: str | None) -> int | None:
-    for nome in PORTE_SISTEMA.get(porte_receita or "", ()):
-        r = db.execute(text("SELECT id FROM portes WHERE nome = :n AND ativa = 1"), {"n": nome}).first()  # nome é NOCASE
-        if r:
-            return r[0]
-    return None
+def porte_do_sistema(porte_receita: str | None, mei: bool | None) -> str | None:
+    """Porte da Receita → nome do porte no sistema: MEI, ME, EPP ou Demais."""
+    if mei:
+        return "MEI"
+    return PORTE_SISTEMA.get(porte_receita or "")
+
+
+def _porte_id(db: Connection, porte_receita: str | None, mei: bool | None = None) -> int | None:
+    nome = porte_do_sistema(porte_receita, mei)
+    r = db.execute(text("SELECT id FROM portes WHERE nome = :n AND ativa = 1"), {"n": nome}).first() if nome else None  # NOCASE
+    return r[0] if r else None
 
 
 def gravar_ok(db: Connection, empresa_id: int, cnpj: str, s: Situacao) -> None:
@@ -35,7 +39,7 @@ def gravar_ok(db: Connection, empresa_id: int, cnpj: str, s: Situacao) -> None:
         {"cl": s.classificacao, "si": s.situacao[:40], "dt": s.data_situacao, "mo": (s.motivo_situacao or "")[:300] or None,
          "po": s.porte, "mei": None if s.mei is None else int(s.mei), "rs": (s.razao_social or "")[:300] or None,
          "fo": s.fonte[:40], "now": timeutil.now(), "i": empresa_id, "c": cnpj}).rowcount
-    pid = _porte_id(db, s.porte) if n else None
+    pid = _porte_id(db, s.porte, s.mei) if n else None
     if pid:
         db.execute(text("UPDATE empresas SET porte_id = :p WHERE id = :i AND porte_id IS NULL"), {"p": pid, "i": empresa_id})
 

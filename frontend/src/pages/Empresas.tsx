@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { api } from "../api";
 import { useAuth } from "../auth";
@@ -11,21 +11,26 @@ export default function Empresas() {
   const { user } = useAuth();
   const [sp] = useSearchParams(); const [revisao, setRevisao] = useState(sp.get("revisao") === "true");
   const [q, setQ] = useState(""); const [cidade, setCidade] = useState(""); const [sit, setSit] = useState(""); const [porte, setPorte] = useState(sp.get("porte_id") ?? "");
+  const [grupo, setGrupo] = useState(sp.get("grupo") ?? ""); const [ordem, setOrdem] = useState("nome");
   const [page, setPage] = useState(1); const [data, setData] = useState<Resp | null>(null); const [err, setErr] = useState("");
-  const [sits, setSits] = useState<Opcao[]>([]); const [portes, setPortes] = useState<Opcao[]>([]);
+  const [sits, setSits] = useState<Opcao[]>([]); const [portes, setPortes] = useState<Opcao[]>([]); const [grupos, setGrupos] = useState<Opcao[]>([]);
   useEffect(() => {
     api<Opcao[]>("/api/cadastros/situacoes").then(setSits).catch(() => {});
     api<Opcao[]>("/api/cadastros/portes").then(setPortes).catch(() => {});
+    api<Opcao[]>("/api/grupos").then(setGrupos).catch(() => {});
   }, []);
 
   const buscar = useCallback(async (p: number) => {
-    const qs = new URLSearchParams({ page: String(p), page_size: "25" });
+    const qs = new URLSearchParams({ page: String(p), page_size: "25", ordem });
     if (q.trim()) qs.set("q", q.trim()); if (cidade.trim()) qs.set("cidade", cidade.trim()); if (sit) qs.set("situacao_id", sit);
     if (porte === "sem") qs.set("sem_porte", "true"); else if (porte) qs.set("porte_id", porte);
+    if (grupo) qs.set("categoria_id", grupo);
     if (revisao) qs.set("revisao", "true");
     try { setData(await api<Resp>(`/api/empresas?${qs}`)); setErr(""); } catch (e) { setErr((e as Error).message); }
-  }, [q, cidade, sit, porte, revisao]);
+  }, [q, cidade, sit, porte, grupo, ordem, revisao]);
   useEffect(() => { void buscar(page); }, [page]); // eslint-disable-line react-hooks/exhaustive-deps
+  const primeira = useRef(true);
+  useEffect(() => { if (primeira.current) { primeira.current = false; return; } setPage(1); void buscar(1); }, [ordem]); // eslint-disable-line react-hooks/exhaustive-deps
   const aplicar = () => { setPage(1); void buscar(1); };
   const paginas = data ? Math.max(1, Math.ceil(data.total / data.page_size)) : 1;
 
@@ -37,6 +42,9 @@ export default function Empresas() {
         <label>Cidade<input value={cidade} onChange={(e) => setCidade(e.target.value)} maxLength={150} /></label>
         <label>Situação<select value={sit} onChange={(e) => setSit(e.target.value)}><option value="">Todas</option>{sits.map((s) => <option key={s.id} value={s.id}>{s.nome}</option>)}</select></label>
         <label>Porte<select value={porte} onChange={(e) => setPorte(e.target.value)}><option value="">Todos</option>{portes.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}<option value="sem">Não informado</option></select></label>
+        <label>Grupo<select value={grupo} onChange={(e) => setGrupo(e.target.value)}><option value="">Todos</option>{grupos.map((g) => <option key={g.id} value={g.id}>{g.nome}</option>)}</select></label>
+        <label>Ordenar por<select value={ordem} onChange={(e) => setOrdem(e.target.value)}>
+          <option value="nome">Nome (A–Z)</option><option value="nome_desc">Nome (Z–A)</option><option value="fantasia">Nome fantasia (A–Z)</option><option value="recentes">Cadastradas recentemente</option></select></label>
         <label className="check"><input type="checkbox" checked={revisao} onChange={(e) => setRevisao(e.target.checked)} />Somente para revisão</label>
         <button className="btn btn-primary">Filtrar</button>
       </form>

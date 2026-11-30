@@ -25,6 +25,7 @@ export default function Layout({ children }: { children: ReactNode }) {
               <nav id="menu" className={open ? "menu open" : "menu"}>
                 <NavLink to="/" end={true} onClick={() => setOpen(false)}>Início</NavLink>
                 <NavLink to="/empresas" end={true} onClick={() => setOpen(false)}>Empresas</NavLink>
+                <NavLink to="/grupos" end={false} onClick={() => setOpen(false)}>Grupos</NavLink>
                 <NavLink to="/mapa" end={false} onClick={() => setOpen(false)}>Mapa</NavLink>
                 <NavLink to="/consultar" end={false} onClick={() => setOpen(false)}>Consultar</NavLink>
                 <NavLink to="/relatorios" end={false} onClick={() => setOpen(false)}>Relatórios</NavLink>

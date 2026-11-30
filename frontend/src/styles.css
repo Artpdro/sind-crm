@@ -162,3 +162,19 @@ hr { border: 0; border-top: 1px solid var(--line); margin: 14px 0; }
 .receita-dados { margin-top: 12px; }
 @media (min-width: 700px) { .receita-dados { grid-template-columns: 180px 1fr; } }
 .row.exportar { justify-content: flex-start; margin: 4px 0 12px; }
+.tipos-interacao { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px; border: 1px solid #d8e0ea; border-radius: 8px; padding: 8px 12px; margin: 8px 0 12px; }
+.tipos-interacao legend { font-weight: 600; padding: 0 4px; }
+details.ajuda summary { cursor: pointer; font-weight: 600; }
+details.ajuda ul { margin: 8px 0 0; padding-left: 20px; }
+.grupos-layout { display: grid; gap: 16px; grid-template-columns: 1fr; align-items: start; }
+@media (min-width: 900px) { .grupos-layout { grid-template-columns: 280px 1fr; } }
+.grupo-detalhe { display: grid; gap: 16px; min-width: 0; }
+.grupo-novo { display: flex; gap: 8px; margin-bottom: 12px; }
+.grupo-novo input { flex: 1; min-width: 0; }
+.grupo-lista { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; max-height: 60vh; overflow-y: auto; }
+.grupo-lista button { width: 100%; display: flex; justify-content: space-between; gap: 8px; align-items: center; text-align: left;
+  background: transparent; border: 1px solid transparent; border-radius: 8px; padding: 8px 10px; cursor: pointer; font: inherit; color: inherit; }
+.grupo-lista button:hover { background: #f1f5fa; }
+.grupo-lista button.on { background: #e8eef5; border-color: #215d98; font-weight: 600; }
+.grupo-lista small { background: #215d98; color: #fff; border-radius: 999px; padding: 1px 8px; font-size: .75rem; }
+@media (min-width: 768px) { .filters.filtros-busca { grid-template-columns: 2fr 1fr 1fr 1fr auto; } }

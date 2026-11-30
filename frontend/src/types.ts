@@ -27,7 +27,7 @@ export const endereco = (e: Empresa) => [[e.rua, e.numero].filter(Boolean).join(
 
 export type Resumo = { linhas_lidas: number; linhas_em_branco: number; novas: number; novas_para_revisao: number; para_atualizar: number;
   sem_alteracao: number; ja_existentes_sem_cnpj: number; duplicadas_descartadas: number; rejeitadas: number; cabecalhos_ignorados: string[]; avisos: string[] };
-export type Resultado = { criadas: number; criadas_para_revisao: number; atualizadas: number; sem_alteracao: number; ja_existentes: number;
+export type Resultado = { grupos_criados?: number; criadas: number; criadas_para_revisao: number; atualizadas: number; sem_alteracao: number; ja_existentes: number;
   ignoradas_pelo_modo: number; rejeitadas: number; duplicadas_descartadas: number };
 export type Importacao = { id: number; status: string; nome_arquivo: string; modo: string | null; resumo: Resumo; resultado: Resultado | null };
 export type LinhaPrevia = { linha: number; acao: string; revisao: boolean; nome: string | null; cnpj: string | null; cidade: string | null;

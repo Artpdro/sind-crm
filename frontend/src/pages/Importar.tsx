@@ -53,9 +53,16 @@ export default function Importar() {
   return (
     <section>
       <h1>Importar empresas</h1>
-      <p className="muted">Envie a planilha <strong>.xlsx</strong> (até 5 MB) com as colunas: Nome da Empresa, Email, Emails adicionais, Celular, Nome Fantasia, CNPJ, Fone, Rua, Número, Complemento, Bairro, Cidade, CEP, Estado. Nada é gravado antes da sua confirmação.</p>
+      <p className="muted">Envie a planilha do Excel (<strong>.xlsx</strong> ou <strong>.xls</strong>, até 5 MB) com as colunas: Nome da Empresa, Email, Emails adicionais, Celular, Nome Fantasia, CNPJ, Fone, Rua, Número, Complemento, Bairro, Cidade, CEP, Estado. Nada é gravado antes da sua confirmação.</p>
+      <details className="card ajuda"><summary>Outros modelos de planilha e colunas opcionais</summary>
+        <ul>
+          <li>Também é aceito o modelo com <strong>Nome</strong> (= Nome da Empresa), <strong>Empresa</strong> (= Nome Fantasia) e <strong>CPF ou CNPJ</strong> (= CNPJ). Colunas a mais (ex.: Identificador externo, Valor vencido) são ignoradas.</li>
+          <li><strong>Porte</strong> (opcional): MEI, ME, EPP ou Demais.</li>
+          <li><strong>Grupo</strong> (opcional): um ou mais grupos separados por vírgula. Grupo que ainda não existe é criado. A importação só inclui a empresa nos grupos, nunca a retira.</li>
+          <li>CPF no lugar do CNPJ: a empresa entra marcada para revisão. CNPJ que o Excel gravou sem os zeros à esquerda é corrigido quando o dígito verificador confere.</li>
+        </ul></details>
       {(!imp || !emPrevia) && (
-        <div className="card"><label>Arquivo .xlsx<input type="file" accept=".xlsx" onChange={enviar} disabled={busy} /></label>
+        <div className="card"><label>Planilha (.xlsx ou .xls)<input type="file" accept=".xlsx,.xls" onChange={enviar} disabled={busy} /></label>
           {busy && <p className="muted">Processando…</p>}</div>)}
       {err && <p role="alert" className="error">{err}</p>}
 
@@ -96,6 +103,7 @@ export default function Importar() {
         <div className="card"><h2>Importação concluída</h2>
           <ul><li><strong>{imp.resultado.criadas}</strong> empresas criadas{imp.resultado.criadas_para_revisao ? ` (${imp.resultado.criadas_para_revisao} marcadas para revisão)` : ""}</li>
             <li><strong>{imp.resultado.atualizadas}</strong> atualizadas · {imp.resultado.sem_alteracao} sem alteração · {imp.resultado.ja_existentes} já existiam (sem CNPJ)</li>
+            {!!imp.resultado.grupos_criados && <li><strong>{imp.resultado.grupos_criados}</strong> grupo(s) novo(s) criado(s)</li>}
             <li>{imp.resultado.duplicadas_descartadas} duplicadas descartadas · {imp.resultado.rejeitadas} rejeitadas · {imp.resultado.ignoradas_pelo_modo} ignoradas pelo modo escolhido</li></ul>
           <p className="muted">As novas empresas entram na fila automática: são localizadas no mapa e têm a situação cadastral e o porte verificados na Receita em segundo plano.</p>
           <div className="row"><Link className="btn btn-primary" to="/empresas?revisao=true">Ver empresas para revisão</Link>

@@ -25,20 +25,11 @@ function Lista({ titulo, dados }: { titulo: string; dados: Dist[] }) {
   );
 }
 
-// O dashboard com estatísticas do banco entra na Fase 5; o Mapa na Fase 4; a Importação na Fase 3.
 export default function Home() {
   const { user } = useAuth();
   const escreve = user?.role !== "visualizador";
   const [p, setP] = useState<Painel | null>(null); const [err, setErr] = useState("");
   useEffect(() => { api<Painel>("/api/dashboard").then(setP).catch((e) => setErr(e.message)); }, []);
-  const cards: [string, string, string | null][] = [
-    ["Relatórios", "PDF e resumo de atividades por data.", "/relatorios"],
-    ["Empresas", "Lista com busca, filtros e paginação.", "/empresas"],
-    ["Consultar empresa", "Busque pelo CNPJ.", "/consultar"],
-    ["Cadastrar empresa", "Cadastro manual.", escreve ? "/empresas/nova" : null],
-    ["Cadastros", "Situações, categorias, portes e tipos.", user?.role === "admin" ? "/cadastros" : null],
-    ["Importar empresas", "Planilha Excel (.xlsx) com prévia.", user?.role === "admin" ? "/importar" : null], ["Mapa de Empresas", "Pesquise, filtre e veja as empresas no mapa.", "/mapa"], ["Localização", "Geocodificação e correções.", escreve ? "/localizacao" : null],
-  ];
   return (
     <section>
       <div className="hero"><h1>Olá, {user?.username}</h1><p>Sistema de gestão e mapa de empresas do Sindnorte.</p></div>
@@ -57,8 +48,7 @@ export default function Home() {
             <Lista titulo="Por situação" dados={p.por_situacao} />
             <Lista titulo="Por cidade" dados={p.por_cidade} />
             <Lista titulo="Por porte" dados={p.por_porte} />
-            <Lista titulo="Por tipo de empresa" dados={p.por_tipo} />
-            <Lista titulo="Por categoria" dados={p.por_categoria} />
+            <Lista titulo="Por grupo" dados={p.por_categoria} />
             <div className="card"><h2>Cadastradas recentemente</h2>
               <ul className="lista">{p.empresas_recentes.map((e) => <li key={e.id} className="item-ativ"><Link to={`/empresas/${e.id}`}>{e.nome}</Link><br /><small className="muted">{[e.cidade, e.situacao_nome, dataBr(e.created_at)].filter(Boolean).join(" · ")}</small></li>)}</ul></div>
           </div>
@@ -68,11 +58,6 @@ export default function Home() {
                 <Link to={`/empresas/${i.empresa_id}`}>{i.empresa}</Link> — {i.descricao}</li>)}</ul>}
           </div>
         </>)}
-      <div className="grid">
-        {cards.filter(([, , to]) => to || true).map(([t, d, to]) => to
-          ? <Link key={t} to={to} className="card card-link"><h2>{t}</h2><p className="muted">{d}</p></Link>
-          : <article key={t} className="card off"><h2>{t}</h2><p className="muted">Indisponível nesta fase.</p></article>)}
-      </div>
     </section>
   );
 }
