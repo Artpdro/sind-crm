@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
-import { api, ApiError } from "../api";
+import { api, ApiError, baixar } from "../api";
 import { useAuth } from "../auth";
 import { endereco, fmtCnpj, type Empresa, type SituacaoReceita } from "../types";
 
@@ -19,6 +19,7 @@ export default function Consultar() {
   const [rf, setRf] = useState<SituacaoReceita | null>(null); const [rfErr, setRfErr] = useState(""); const [rfNaoAchou, setRfNaoAchou] = useState(false);
   const [emp, setEmp] = useState<Empresa | null>(null); const [naoCadastrada, setNaoCadastrada] = useState(false);
   const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
+  const [exportando, setExportando] = useState(false); const [expErr, setExpErr] = useState("");
 
   async function consultarReceita(digitos: string, atualizar = false) {
     setRf(null); setRfErr(""); setRfNaoAchou(false);
@@ -39,7 +40,7 @@ export default function Consultar() {
   }
 
   async function buscar(e: FormEvent) {
-    e.preventDefault(); setEmp(null); setNaoCadastrada(false); setErr(""); setRf(null); setRfErr(""); setRfNaoAchou(false); setPesquisado("");
+    e.preventDefault(); setEmp(null); setNaoCadastrada(false); setErr(""); setRf(null); setRfErr(""); setRfNaoAchou(false); setPesquisado(""); setExpErr("");
     const digitos = cnpj.replace(/\D/g, "");  // o servidor também normaliza e valida; aqui evitamos "/" na URL
     if (!digitos) return setErr("Informe o CNPJ.");
     if (digitos.length !== 14) return setErr("CNPJ deve ter 14 dígitos.");
@@ -58,6 +59,14 @@ export default function Consultar() {
     try { await consultarReceita(pesquisado, true); } finally { setBusy(false); }
   }
 
+  async function exportar() {
+    if (!pesquisado) return;
+    setExportando(true); setExpErr("");
+    try { await baixar(`/api/relatorios/consulta.pdf?cnpj=${pesquisado}`, `consulta-${pesquisado}.pdf`); }
+    catch (x) { setExpErr(x instanceof ApiError ? x.message : "Falha de conexão."); }
+    finally { setExportando(false); }
+  }
+
   const c = rf ? CLASSE[rf.classificacao] : null;
   const novaUrl = `/empresas/nova?cnpj=${pesquisado}` + (rf?.razao_social ? `&nome=${encodeURIComponent(rf.razao_social)}` : "")
     + (rf?.nome_fantasia ? `&nome_fantasia=${encodeURIComponent(rf.nome_fantasia)}` : "");
@@ -71,6 +80,12 @@ export default function Consultar() {
         <button className="btn btn-primary" disabled={busy}>{busy ? "Consultando…" : "Consultar"}</button>
       </form>
       {err && <p role="alert" className="error">{err}</p>}
+      {pesquisado && !busy && (
+        <div className="row exportar">
+          <button type="button" className="btn btn-outline" onClick={exportar} disabled={exportando}>{exportando ? "Gerando PDF…" : "Exportar PDF"}</button>
+          <span className="muted small">Ficha com a situação na Receita e o cadastro no sistema.</span>
+          {expErr && <p role="alert" className="error">{expErr}</p>}
+        </div>)}
 
       {pesquisado && (
         <div className="card receita" aria-live="polite">
