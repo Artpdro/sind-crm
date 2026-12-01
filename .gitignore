@@ -4,3 +4,7 @@ backend/.env
 backend/backups/
 backend/data/*.db-wal
 backend/data/*.db-shm
+
+# Cache do Python gerado ao rodar testes/servidor
+__pycache__/
+*.pyc
