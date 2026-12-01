@@ -14,8 +14,8 @@ export default function Layout({ children }: { children: ReactNode }) {
     <div className="shell">
       <header className={user ? "topbar" : "topbar sem-menu"}>
         <div className="container topbar-in">
-          <Link to="/" className="brand" aria-label="Sindnorte — início">
-            <img src={logo} alt="Sindnorte PE — Sindicato Empresarial do Sistema Comércio" width={150} height={58} />
+          <Link to="/" className="brand" aria-label="Tavares de Melo — início">
+            <img src={logo} alt="Tavares de Melo Advogados Associados" width={212} height={54} />
           </Link>
           {user && (
             <>
@@ -43,8 +43,7 @@ export default function Layout({ children }: { children: ReactNode }) {
       <main className="container main">{children}</main>
       <footer className="footer">
         <div className="container footer-in">
-          <div><img src={logoBranca} alt="Sindnorte PE" width={144} height={56} />Sindicato Empresarial do Sistema Comércio<br /><span style={{ opacity: .8 }}>CNC · Fecomércio · Sesc · Senac</span></div>
-          <div>Sede: Rua Epitácio Pessoa, 04, Centro — Paulista, PE<br />Seg a Sex, 07:30–12:00 / 13:00–17:00</div>
+          <div><img src={logoBranca} alt="Tavares de Melo Advogados Associados" width={236} height={60} /></div>
           <div className="footer-fim">Sistema de gestão e mapa de empresas · uso interno · contém dados pessoais protegidos pela LGPD</div>
         </div>
       </footer>

@@ -61,7 +61,7 @@ class Settings(BaseSettings):
     def _email_do_geocodificador(cls, v: str) -> str:
         v = v.strip()
         if v and not re.fullmatch(r"[^@\s#]+@[^@\s#]+\.[^@\s#]+", v):
-            raise ValueError("GEOCODER_EMAIL deve ser um e-mail válido (ex.: ti@sindnorte.org.br) ou ficar vazio.")
+            raise ValueError("GEOCODER_EMAIL deve ser um e-mail válido (ex.: contato@seuescritorio.com.br) ou ficar vazio.")
         return v
 
     @property

@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { Link, Navigate, useNavigate } from "react-router-dom";
 import { ApiError } from "../api";
-import logo from "../assets/logo.png";
+import logo from "../assets/logo-completa.png";
 import { useAuth } from "../auth";
 
 export default function Login() {
@@ -21,9 +21,9 @@ export default function Login() {
   }
   return (
     <section className="card auth-card">
-      <img className="auth-logo" src={logo} alt="Sindnorte PE" />
+      <img className="auth-logo" src={logo} alt="Tavares de Melo Advogados Associados" />
       <h1>Entrar</h1>
-      <p className="muted">Acesso restrito a usuários autorizados do Sindnorte.</p>
+      <p className="muted">Acesso restrito a usuários autorizados do escritório Tavares de Melo.</p>
       <form onSubmit={submit} noValidate>
         <label>Usuário
           <input value={username} onChange={(e) => setU(e.target.value)} autoComplete="username" autoCapitalize="none"

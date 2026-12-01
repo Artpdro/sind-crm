@@ -142,7 +142,7 @@ export default function EmpresaPerfil() {
           <ol className="timeline">{hist.map((h) => (
             <li key={h.id}><strong>{fmtData(h.data_interacao)}</strong> · {TIPOS_INTERACAO[h.tipo]} · {h.usuario}
               <p className="pre">{h.descricao}</p>{h.observacoes && <p className="muted pre">{h.observacoes}</p>}
-              {h.situacao_resultante && <span className="badge" style={{ background: "#215d98" }}>Situação: {h.situacao_resultante}</span>}</li>))}</ol>)}
+              {h.situacao_resultante && <span className="badge" style={{ background: "#34312c" }}>Situação: {h.situacao_resultante}</span>}</li>))}</ol>)}
       </article>
     </section>
   );

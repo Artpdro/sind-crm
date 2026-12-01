@@ -18,6 +18,8 @@ import Relatorios from "./pages/Relatorios";
 import Login from "./pages/Login";
 import { ForgotPassword, ResetPassword } from "./pages/Reset";
 import "@fontsource-variable/montserrat";
+import "@fontsource/cinzel/500.css";
+import "@fontsource/cinzel/600.css";
 import "leaflet/dist/leaflet.css";
 import "leaflet.markercluster/dist/MarkerCluster.css";
 import "leaflet.markercluster/dist/MarkerCluster.Default.css";

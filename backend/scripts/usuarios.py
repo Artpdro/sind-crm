@@ -103,7 +103,7 @@ def menu() -> None:
     opcoes = {"1": ("Listar usuários", imprimir_lista), "2": ("Criar usuário", criar), "3": ("Redefinir senha", redefinir),
               "4": ("Desativar usuário", lambda: ativar_desativar(False)), "5": ("Reativar usuário", lambda: ativar_desativar(True))}
     while True:
-        print("\n" + "=" * 50 + "\n  USUÁRIOS DO SISTEMA SINDNORTE\n" + "=" * 50)
+        print("\n" + "=" * 50 + "\n  USUÁRIOS DO SISTEMA TAVARES DE MELO\n" + "=" * 50)
         for k, (t, _) in opcoes.items():
             print(f"  {k}) {t}")
         print("  0) Sair")
