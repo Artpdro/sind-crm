@@ -44,7 +44,10 @@ export default function Layout({ children }: { children: ReactNode }) {
       <footer className="footer">
         <div className="container footer-in">
           <div><img src={logoBranca} alt="Tavares de Melo Advogados Associados" width={236} height={60} /></div>
-          <div className="footer-fim">Sistema de gestão e mapa de empresas · uso interno · contém dados pessoais protegidos pela LGPD</div>
+          <div className="footer-id">
+            <strong>Tavares de Melo Advogados Associados - 40.683.169/0001-08</strong>
+            <span>Feito por Arthur Pedro, CNPJ: 64.720.529/0001-62</span>
+          </div>
         </div>
       </footer>
     </div>

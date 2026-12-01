@@ -73,6 +73,9 @@ a { color: var(--gold-700); }
 .footer strong { color: #fff; }
 .footer-in { display: grid; gap: 16px; }
 @media (min-width: 768px) { .footer-in { grid-template-columns: 1.2fr 1fr; align-items: end; } }
+.footer-id { display: grid; gap: 4px; line-height: 1.45; }
+.footer-id span { opacity: .8; font-size: .8rem; }
+@media (min-width: 768px) { .footer-id { text-align: right; } }
 .footer-fim { grid-column: 1 / -1; border-top: 1px solid rgba(255,255,255,.18); padding-top: 12px; opacity: .8; font-size: .78rem; }
 
 /* ───── Fase 2 ───── */

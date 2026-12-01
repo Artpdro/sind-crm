@@ -23,7 +23,6 @@ export default function Login() {
     <section className="card auth-card">
       <img className="auth-logo" src={logo} alt="Tavares de Melo Advogados Associados" />
       <h1>Entrar</h1>
-      <p className="muted">Acesso restrito a usuários autorizados do escritório Tavares de Melo.</p>
       <form onSubmit={submit} noValidate>
         <label>Usuário
           <input value={username} onChange={(e) => setU(e.target.value)} autoComplete="username" autoCapitalize="none"
