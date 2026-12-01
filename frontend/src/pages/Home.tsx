@@ -32,7 +32,7 @@ export default function Home() {
   useEffect(() => { api<Painel>("/api/dashboard").then(setP).catch((e) => setErr(e.message)); }, []);
   return (
     <section>
-      <div className="hero"><h1>Olá, {user?.username}</h1><p>Sistema de gestão e mapa de empresas do Sindnorte.</p></div>
+      <div className="hero"><h1>Olá, {user?.username}</h1><p>Sistema de gestão e mapa de empresas · Tavares de Melo Advogados Associados.</p></div>
       {err && <p role="alert" className="error">{err}</p>}
       {p && (
         <>

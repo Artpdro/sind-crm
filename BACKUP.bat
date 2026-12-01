@@ -1,7 +1,7 @@
 @echo off
 setlocal EnableExtensions
 cd /d "%~dp0backend"
-title Sindnorte - Copia de seguranca
+title Tavares de Melo - Copia de seguranca
 
 rem ---- 1) Python 3.12 ou mais novo ----
 set "PY="

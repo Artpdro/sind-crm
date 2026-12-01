@@ -51,7 +51,7 @@ def _mundo(lat: float, lon: float, z: int) -> tuple[float, float]:
 
 def _ua() -> str:
     e = get_settings().geocoder_email
-    return "SindnorteEmpresas/1.0 (uso interno do Sindnorte" + (f"; contato: {e})" if e else ")")
+    return "TavaresDeMeloEmpresas/1.0 (uso interno de Tavares de Melo Advogados" + (f"; contato: {e})" if e else ")")
 
 
 def _url(z: int, x: int, y: int) -> str:

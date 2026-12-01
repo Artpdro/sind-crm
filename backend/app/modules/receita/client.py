@@ -26,7 +26,7 @@ from dataclasses import asdict, dataclass
 from app.modules.geocoding.client import GeocoderConfigInvalida, GeocoderIndisponivel, _SemRedirect, validar_destino
 
 MAX_RESPOSTA = 512 * 1024
-UA = "SindnorteEmpresas/1.0 (uso interno do Sindnorte; consulta de situacao cadastral)"
+UA = "TavaresDeMeloEmpresas/1.0 (uso interno de Tavares de Melo Advogados; consulta de situacao cadastral)"
 
 # código da situação nos dados abertos da Receita → nome oficial
 CODIGOS = {1: "NULA", 2: "ATIVA", 3: "SUSPENSA", 4: "INAPTA", 8: "BAIXADA"}

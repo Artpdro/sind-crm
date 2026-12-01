@@ -126,7 +126,7 @@ def main() -> None:
     primeiro_admin()
 
     print("=" * 70)
-    print(f"  Sistema Sindnorte rodando em  {url}")
+    print(f"  Sistema Tavares de Melo rodando em  {url}")
     if rede and (ip := _ip_da_rede()):
         print(f"  Outros computadores da rede:  http://{ip}:{porta}")
     print("  Para DESLIGAR: feche esta janela (ou aperte Ctrl+C).")

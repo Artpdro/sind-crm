@@ -130,7 +130,7 @@ def test_user_agent_identifica_o_sistema_e_o_contato(dns_publico):
     vistos = []
     g = Nominatim("https://nominatim.example.org", email="contato@sindnorte.org", abrir=lambda req, timeout: (vistos.append(req), Corpo(b"[]"))[1])
     g.buscar({"street": "x"})
-    assert "SindnorteEmpresas" in vistos[0].get_header("User-agent") and "contato@sindnorte.org" in vistos[0].get_header("User-agent")
+    assert "TavaresDeMeloEmpresas" in vistos[0].get_header("User-agent") and "contato@sindnorte.org" in vistos[0].get_header("User-agent")
 
 
 @pytest.mark.parametrize("erro", [urllib.error.HTTPError("u", 429, "x", {}, None), urllib.error.HTTPError("u", 503, "x", {}, None),
