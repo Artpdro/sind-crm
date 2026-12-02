@@ -1,4 +1,5 @@
 import logging
+import re
 from contextlib import asynccontextmanager
 from pathlib import Path
 from urllib.parse import urlparse
@@ -22,6 +23,7 @@ from app.modules.dashboard.router import router as dashboard_router
 from app.modules.receita.auto import auto_receita
 from app.modules.receita.router import router as receita_router
 from app.modules.grupos.router import router as grupos_router
+from app.modules.anexos.router import router as anexos_router
 from app.schema import init_db
 from app.modules.users.router import router as users_router
 
@@ -34,6 +36,9 @@ class BodyTooLarge(HTTPException):
         super().__init__(status_code=413, detail="Requisição grande demais.")
 
 
+ROTA_ANEXO = re.compile(r"^/api/empresas/\d+/interacoes/\d+/anexos$")  # upload de foto/arquivo: 1 por requisição
+
+
 class BodyLimit:
     """Limite de tamanho do corpo para escritas, inclusive quando o cliente envia em partes
     (sem Content-Length). Upload de planilha tem limite próprio; o resto, o limite de JSON."""
@@ -44,7 +49,12 @@ class BodyLimit:
         if scope["type"] != "http" or scope["method"] not in ("POST", "PUT", "PATCH", "DELETE"):
             return await self.app(scope, receive, send)
         s = get_settings()
-        limit = s.max_upload_bytes + 65536 if scope["path"] == "/api/importacoes" else s.max_json_body_bytes
+        if scope["path"] == "/api/importacoes":
+            limit = s.max_upload_bytes + 65536
+        elif ROTA_ANEXO.match(scope["path"]):
+            limit = s.max_anexo_bytes + 65536
+        else:
+            limit = s.max_json_body_bytes
         cl = dict(scope["headers"]).get(b"content-length")
         if cl and cl.isdigit() and int(cl) > limit:
             return await JSONResponse({"detail": "Requisição grande demais."}, status_code=413)(scope, receive, send)
@@ -186,6 +196,7 @@ app.include_router(relatorios_router)
 app.include_router(dashboard_router)
 app.include_router(receita_router)
 app.include_router(grupos_router)
+app.include_router(anexos_router)
 
 
 # ───────── Telas (versão local: o próprio servidor entrega o frontend já compilado em frontend/dist) ─────────

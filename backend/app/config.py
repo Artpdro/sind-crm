@@ -40,6 +40,7 @@ class Settings(BaseSettings):
     receita_auto: bool = True  # empresa cadastrada/importada tem situação e porte verificados sozinhos, em segundo plano
     receita_intervalo: float = 1.5  # segundos entre consultas da verificação automática (serviços gratuitos limitam o uso)
     max_upload_bytes: int = 5 * 1024 * 1024  # planilha .xlsx (a real tem menos de 1 MB)
+    max_anexo_bytes: int = 15 * 1024 * 1024  # foto/arquivo anexado a uma interação (foto de celular tem 2–8 MB)
     frontend_base_url: str = "http://localhost:5173"
     frontend_dist: str = ""  # vazio = ../frontend/dist (telas compiladas servidas pelo próprio servidor na versão local)
     smtp_host: str = ""

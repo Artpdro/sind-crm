@@ -18,7 +18,8 @@ export type SituacaoReceita = {
   data_situacao: string | null; motivo_situacao: string | null; situacao_especial: string | null; razao_social: string | null;
   nome_fantasia: string | null; municipio: string | null; uf: string | null; data_abertura: string | null; porte: string | null; mei: boolean | null; fonte: string; consultado_em: number;
 };
-export type Interacao ={ id: number; tipo: string; descricao: string; observacoes: string | null; data_interacao: string; usuario: string; situacao_resultante: string | null };
+export type Anexo = { id: number; nome: string; mime: string; tamanho: number; imagem: boolean; usuario: string };
+export type Interacao ={ anexos: Anexo[]; id: number; tipo: string; descricao: string; observacoes: string | null; data_interacao: string; usuario: string; situacao_resultante: string | null };
 export const TIPOS_INTERACAO: Record<string, string> = { ligacao: "Ligação", whatsapp: "WhatsApp", email: "Email", visita: "Visita", reuniao: "Reunião", atendimento: "Atendimento", outro: "Outro" };
 export const GEO_STATUS: Record<string, string> = { localizado: "Localizado", pendente: "Localização pendente", nao_encontrado: "Endereço não encontrado", revisao: "Localização precisa de revisão" };
 export const fmtCnpj = (c: string | null) => (c && c.length === 14 ? `${c.slice(0, 2)}.${c.slice(2, 5)}.${c.slice(5, 8)}/${c.slice(8, 12)}-${c.slice(12)}` : c ?? "—");
