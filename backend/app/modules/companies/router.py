@@ -8,6 +8,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app import timeutil
 from app.db import get_db
+from app.modules.anexos.router import anexos_das_interacoes
 from app.modules.audit import service as audit
 from app.modules.companies import normalizers as nz
 from app.modules.companies import service as svc
@@ -218,7 +219,11 @@ def listar_interacoes(empresa_id: int, page: int = Query(1, ge=1, le=100000), pa
         "LEFT JOIN situacoes s ON s.id = i.situacao_resultante_id WHERE i.empresa_id = :e "
         "ORDER BY i.data_interacao DESC, i.id DESC LIMIT :l OFFSET :o"),
         {"e": empresa_id, "l": page_size, "o": (page - 1) * page_size}).mappings().all()
-    return {"total": total, "page": page, "page_size": page_size, "itens": [dict(r) for r in rows]}
+    itens = [dict(r) for r in rows]
+    anexos = anexos_das_interacoes(db, [i["id"] for i in itens])
+    for i in itens:
+        i["anexos"] = anexos.get(i["id"], [])
+    return {"total": total, "page": page, "page_size": page_size, "itens": itens}
 
 
 @router.post("/{empresa_id}/interacoes", status_code=201)

@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { api, ApiError } from "../api";
+import { api, apiUpload, ApiError } from "../api";
 import { useAuth } from "../auth";
 import ReceitaBadge, { portePorExtenso } from "../components/ReceitaBadge";
-import { GEO_STATUS, PRECISAO, TIPOS_INTERACAO, fmtCnpj, fmtData, type Empresa, type Interacao, type Opcao } from "../types";
+import { GEO_STATUS, PRECISAO, TIPOS_INTERACAO, fmtCnpj, fmtData, type Anexo, type Empresa, type Interacao, type Opcao } from "../types";
 
 const V = ({ v }: { v: string | number | null | undefined }) => <>{v === null || v === undefined || v === "" ? "—" : v}</>;
 
@@ -12,7 +12,9 @@ export default function EmpresaPerfil() {
   const [e, setE] = useState<Empresa | null>(null); const [hist, setHist] = useState<Interacao[]>([]); const [err, setErr] = useState("");
   const [sits, setSits] = useState<Opcao[]>([]);
   const [tipo, setTipo] = useState("visita"); const [desc, setDesc] = useState(""); const [obs, setObs] = useState(""); const [sit, setSit] = useState("");
-  const escreve = user?.role !== "visualizador";
+  const escreve = user?.role !== "visualizador"; const admin = user?.role === "admin";
+  const [arqs, setArqs] = useState<File[]>([]); const [inputKey, setInputKey] = useState(0);
+  const ACEITA = "image/*,.heic,.heif,.pdf,.docx,.xlsx";
 
   const carregar = useCallback(async () => {
     try {
@@ -47,10 +49,25 @@ export default function EmpresaPerfil() {
   async function registrar(ev: FormEvent) {
     ev.preventDefault(); if (enviando.current) return; enviando.current = true; setErr(""); setSalvandoInt(true);
     try {
-      await api(`/api/empresas/${id}/interacoes`, { method: "POST", body: { tipo, descricao: desc, observacoes: obs.trim() || null, situacao_resultante_id: sit ? +sit : null } });
-      setDesc(""); setObs(""); setSit(""); await carregar();
+      const nova = await api<{ id: number }>(`/api/empresas/${id}/interacoes`, { method: "POST", body: { tipo, descricao: desc, observacoes: obs.trim() || null, situacao_resultante_id: sit ? +sit : null } });
+      const falhas: string[] = [];
+      for (const f of arqs) {  // anexos são opcionais; se algum falhar, a interação já está registrada
+        try { const fd = new FormData(); fd.append("arquivo", f); await apiUpload(`/api/empresas/${id}/interacoes/${nova.id}/anexos`, fd); }
+        catch (x) { falhas.push(`${f.name}: ${(x as Error).message}`); }
+      }
+      setDesc(""); setObs(""); setSit(""); setArqs([]); setInputKey((k) => k + 1); await carregar();
+      if (falhas.length) setErr(`Interação registrada, mas não foi possível anexar: ${falhas.join(" | ")}`);
     } catch (x) { setErr(x instanceof ApiError ? x.message : "Falha de conexão."); }
     finally { enviando.current = false; setSalvandoInt(false); }
+  }
+  async function anexarDepois(iid: number, f: File | undefined) {
+    if (!f) return; setErr("");
+    try { const fd = new FormData(); fd.append("arquivo", f); await apiUpload(`/api/empresas/${id}/interacoes/${iid}/anexos`, fd); await carregar(); }
+    catch (x) { setErr((x as Error).message); }
+  }
+  async function removerAnexo(a: Anexo) {
+    if (!confirm(`Remover o anexo "${a.nome}"?`)) return;
+    try { await api(`/api/empresas/${id}/anexos/${a.id}`, { method: "DELETE" }); await carregar(); } catch (x) { setErr((x as Error).message); }
   }
   async function excluir() {
     if (!confirm("Excluir esta empresa? O histórico de interações será preservado no banco.")) return;
@@ -135,6 +152,9 @@ export default function EmpresaPerfil() {
             <label>Situação resultante<select value={sit} onChange={(x) => setSit(x.target.value)}><option value="">Manter</option>{sits.map((s) => <option key={s.id} value={s.id}>{s.nome}</option>)}</select></label>
             <label className="full">Descrição *<textarea rows={3} required maxLength={5000} value={desc} onChange={(x) => setDesc(x.target.value)} /></label>
             <label className="full">Observações<input value={obs} onChange={(x) => setObs(x.target.value)} maxLength={5000} /></label>
+            <label className="full">Foto ou arquivo (opcional) — ex.: comprovante da visita
+              <input key={inputKey} type="file" multiple accept={ACEITA} onChange={(x) => setArqs(Array.from(x.target.files ?? []))} />
+              <span className="muted">Foto, PDF, Word ou Excel, até 15 MB cada. Pode registrar sem anexar nada.</span></label>
             {err && <p role="alert" className="error full">{err}</p>}
             <div className="full"><button className="btn btn-primary" disabled={!desc.trim() || salvandoInt}>{salvandoInt ? "Registrando…" : "Registrar interação"}</button></div>
           </form>)}
@@ -142,6 +162,11 @@ export default function EmpresaPerfil() {
           <ol className="timeline">{hist.map((h) => (
             <li key={h.id}><strong>{fmtData(h.data_interacao)}</strong> · {TIPOS_INTERACAO[h.tipo]} · {h.usuario}
               <p className="pre">{h.descricao}</p>{h.observacoes && <p className="muted pre">{h.observacoes}</p>}
+              {h.anexos?.length > 0 && <ul className="anexos">{h.anexos.map((a) => (
+                <li key={a.id}>{a.imagem && <a href={`/api/empresas/${id}/anexos/${a.id}`} target="_blank" rel="noopener noreferrer"><img src={`/api/empresas/${id}/anexos/${a.id}`} alt={a.nome} loading="lazy" /></a>}
+                  <a href={`/api/empresas/${id}/anexos/${a.id}?baixar=1`}>{a.nome}</a> <span className="muted">({Math.max(1, Math.round(a.tamanho / 1024))} KB)</span>
+                  {admin && <button type="button" className="btn-link" onClick={() => void removerAnexo(a)}>remover</button>}</li>))}</ul>}
+              {escreve && <label className="anexar-depois">Anexar foto/arquivo<input key={`${h.id}-${inputKey}`} type="file" accept={ACEITA} onChange={(x) => void anexarDepois(h.id, x.target.files?.[0])} /></label>}
               {h.situacao_resultante && <span className="badge" style={{ background: "#34312c" }}>Situação: {h.situacao_resultante}</span>}</li>))}</ol>)}
       </article>
     </section>

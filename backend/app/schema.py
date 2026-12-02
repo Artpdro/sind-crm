@@ -379,8 +379,29 @@ INSERT INTO schema_migrations (version) VALUES (8);
 COMMIT;
 """
 
+SCHEMA_V9_SQL = """
+BEGIN;
+-- Anexos (fotos/arquivos) das interações, ex.: comprovar uma visita. Opcionais; o conteúdo fica no próprio banco
+-- (o backup leva junto). Ficam numa tabela à parte para a listagem nunca carregar os arquivos.
+CREATE TABLE interacao_anexos (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    interacao_id  INTEGER NOT NULL REFERENCES interacoes(id) ON DELETE RESTRICT,
+    empresa_id    INTEGER NOT NULL REFERENCES empresas(id) ON DELETE RESTRICT,
+    usuario_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+    nome          TEXT NOT NULL CHECK (length(nome) BETWEEN 1 AND 120),
+    mime          TEXT NOT NULL,
+    tamanho       INTEGER NOT NULL CHECK (tamanho > 0),
+    sha256        TEXT NOT NULL,
+    conteudo      BLOB NOT NULL,
+    created_at    TEXT NOT NULL DEFAULT (__NOW__)
+);
+CREATE INDEX interacao_anexos_interacao_idx ON interacao_anexos(interacao_id);
+INSERT INTO schema_migrations (version) VALUES (9);
+COMMIT;
+""".replace("__NOW__", NOW)
+
 MIGRACOES = [(1, SCHEMA_SQL), (2, SCHEMA_V2_SQL), (3, SCHEMA_V3_SQL), (4, SCHEMA_V4_SQL), (5, SCHEMA_V5_SQL), (6, SCHEMA_V6_SQL), (7, SCHEMA_V7_SQL),
-             (8, SCHEMA_V8_SQL)]
+             (8, SCHEMA_V8_SQL), (9, SCHEMA_V9_SQL)]
 
 
 def init_db(engine: Engine) -> bool:
