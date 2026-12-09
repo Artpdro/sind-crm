@@ -10,7 +10,8 @@ EDITABLE = ("nome", "nome_fantasia", "cnpj", "email", "celular", "fone", "cep", 
 ADDRESS = ("rua", "numero", "complemento", "bairro", "cidade", "cep", "estado")
 
 BASE_SELECT = (
-    "SELECT e.*, s.nome AS situacao_nome, s.cor AS situacao_cor, p.nome AS porte_nome, t.nome AS tipo_nome "
+    "SELECT e.*, s.nome AS situacao_nome, s.cor AS situacao_cor, p.nome AS porte_nome, t.nome AS tipo_nome, "
+    "(SELECT 1 FROM asaas_clientes ac WHERE ac.empresa_id = e.id AND ac.removido_no_asaas = 0) AS asaas_vinculada "
     "FROM empresas e LEFT JOIN situacoes s ON s.id = e.situacao_id "
     "LEFT JOIN portes p ON p.id = e.porte_id LEFT JOIN tipos_empresa t ON t.id = e.tipo_empresa_id "
 )
@@ -24,6 +25,7 @@ def _base(row) -> dict:
     d = dict(row)
     d["emails_adicionais"] = json.loads(d["emails_adicionais"] or "[]")
     d["geocode_desatualizada"] = bool(d["geocode_desatualizada"])
+    d["asaas_vinculada"] = bool(d.get("asaas_vinculada"))
     d["precisa_revisao"] = bool(d.get("precisa_revisao"))
     d["motivos_revisao"] = json.loads(d.get("motivos_revisao") or "[]")
     if "receita_mei" in d:

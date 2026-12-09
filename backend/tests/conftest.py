@@ -79,3 +79,14 @@ def login(client, make_user):
         assert r.status_code == 200, r.text
         return client, {**ORIGIN, "X-CSRF-Token": r.json()["csrf_token"]}
     return _login
+
+
+@pytest.fixture
+def asaas():
+    """Asaas simulado já ligado ao sistema (cliente injetado). Chave de teste; nada sai para a internet."""
+    from app.modules.asaas import client as ac
+    from tests.asaas_fake import FakeAsaas
+    fake = FakeAsaas()
+    ac.usar(fake.cliente())
+    yield fake
+    ac.usar(None)

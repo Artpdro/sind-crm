@@ -9,6 +9,8 @@ from sqlalchemy.exc import IntegrityError
 from app import timeutil
 from app.db import get_db
 from app.modules.anexos.router import anexos_das_interacoes
+from app.modules.asaas import client as asaas_client
+from app.modules.asaas import service as asaas_svc
 from app.modules.audit import service as audit
 from app.modules.companies import normalizers as nz
 from app.modules.companies import service as svc
@@ -144,6 +146,24 @@ def editar(empresa_id: int, body: EmpresaUpdate, request: Request, user=Depends(
     if novo["cnpj"] and novo["cnpj"] != atual["cnpj"]:
         if db.execute(text("SELECT 1 FROM empresas WHERE cnpj = :c AND id <> :i"), {"c": novo["cnpj"], "i": empresa_id}).first():
             return JSONResponse({"detail": "Já existe outra empresa com este CNPJ."}, status_code=409)
+    # Empresa vinculada ao Asaas: o Asaas é a fonte. O CNPJ não muda aqui (identidade + histórico financeiro) e as
+    # alterações cadastrais são enviadas ao Asaas ANTES de salvar; se ele recusar, nada é salvo.
+    vinculo = asaas_svc.vinculo_da_empresa(db, empresa_id)
+    if vinculo and not vinculo["removido_no_asaas"]:
+        if novo["cnpj"] != atual["cnpj"]:
+            raise HTTPException(status_code=422, detail="O CNPJ de uma empresa vinculada ao Asaas não pode ser alterado aqui (altere no Asaas).")
+        if any(novo[k] != atual[k] for k in asaas_svc.CAMPOS_ENVIADOS if k != "emails_adicionais") or \
+                (emails is not None and emails != atual["emails_adicionais"]):
+            try:
+                asaas_svc.atualizar_cliente_no_asaas(db, asaas_client.get_asaas(), empresa_id,
+                                                     {**novo, "emails_adicionais": emails if emails is not None else atual["emails_adicionais"]})
+            except asaas_client.AsaasNaoConfigurado:
+                raise HTTPException(status_code=409, detail="Esta empresa está vinculada ao Asaas e a integração não está configurada (ASAAS_API_KEY): "
+                                    "não é possível alterar os dados cadastrais agora.") from None
+            except asaas_client.AsaasErro as e:
+                raise HTTPException(status_code=422, detail=f"O Asaas recusou a alteração: {e.mensagem}") from e
+            except asaas_client.AsaasIndisponivel as e:
+                raise HTTPException(status_code=502, detail="O Asaas não respondeu; nada foi alterado. Tente de novo.") from e
     endereco_mudou = any(novo[k] != atual[k] for k in svc.ADDRESS)
     # Mudou o endereço: a localização atual pode estar desatualizada. As coordenadas anteriores são PRESERVADAS
     # até uma nova geocodificação ser validada (Fase 4).

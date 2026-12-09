@@ -24,6 +24,8 @@ from app.modules.receita.auto import auto_receita
 from app.modules.receita.router import router as receita_router
 from app.modules.grupos.router import router as grupos_router
 from app.modules.anexos.router import router as anexos_router
+from app.modules.asaas.auto import auto_asaas
+from app.modules.asaas.router import router as asaas_router
 from app.schema import init_db
 from app.modules.users.router import router as users_router
 
@@ -79,9 +81,11 @@ async def lifespan(_app):
         auto.iniciar()  # empresas novas/alteradas são mapeadas sozinhas
     if settings.receita_auto and settings.receita_consulta:
         auto_receita.iniciar()  # empresas novas/importadas têm situação e porte verificados na Receita
+    auto_asaas.iniciar()  # conferência periódica com o Asaas (só age se a chave estiver configurada)
     yield
     auto.parar()
     auto_receita.parar()
+    auto_asaas.parar()
 
 
 app = FastAPI(
@@ -197,6 +201,7 @@ app.include_router(dashboard_router)
 app.include_router(receita_router)
 app.include_router(grupos_router)
 app.include_router(anexos_router)
+app.include_router(asaas_router)
 
 
 # ───────── Telas (versão local: o próprio servidor entrega o frontend já compilado em frontend/dist) ─────────

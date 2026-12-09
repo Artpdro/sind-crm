@@ -400,8 +400,159 @@ INSERT INTO schema_migrations (version) VALUES (9);
 COMMIT;
 """.replace("__NOW__", NOW)
 
+SCHEMA_V10_SQL = """
+BEGIN;
+-- Integração com o Asaas (API v3). O Asaas é a fonte dos dados cadastrais e financeiros; estas tabelas são uma
+-- CÓPIA sincronizada (consulta rápida) + o vínculo entre os IDs internos e os do Asaas. Valores em CENTAVOS (inteiro).
+CREATE TABLE asaas_clientes (
+    asaas_id          TEXT PRIMARY KEY,                                   -- cus_...
+    empresa_id        INTEGER NOT NULL UNIQUE REFERENCES empresas(id) ON DELETE RESTRICT,
+    cpf_cnpj          TEXT,
+    removido_no_asaas INTEGER NOT NULL DEFAULT 0 CHECK (removido_no_asaas IN (0,1)),
+    payload           TEXT NOT NULL,                                      -- JSON bruto devolvido pelo Asaas
+    sincronizado_em   TEXT NOT NULL,
+    created_at        TEXT NOT NULL DEFAULT (__NOW__)
+);
+CREATE TABLE asaas_parcelamentos (
+    asaas_id                TEXT PRIMARY KEY,                             -- ins_...
+    empresa_id              INTEGER NOT NULL REFERENCES empresas(id) ON DELETE RESTRICT,
+    parcelas                INTEGER,
+    valor_parcela_centavos  INTEGER,
+    valor_total_centavos    INTEGER,
+    descricao               TEXT,
+    forma                   TEXT,
+    primeiro_vencimento     TEXT,
+    removido                INTEGER NOT NULL DEFAULT 0 CHECK (removido IN (0,1)),
+    payload                 TEXT NOT NULL,
+    sincronizado_em         TEXT NOT NULL,
+    created_by              INTEGER REFERENCES users(id),
+    created_at              TEXT NOT NULL DEFAULT (__NOW__)
+);
+CREATE INDEX asaas_parcelamentos_empresa_idx ON asaas_parcelamentos(empresa_id);
+CREATE TABLE asaas_cobrancas (
+    asaas_id                TEXT PRIMARY KEY,                             -- pay_...
+    empresa_id              INTEGER NOT NULL REFERENCES empresas(id) ON DELETE RESTRICT,
+    parcelamento_id         TEXT REFERENCES asaas_parcelamentos(asaas_id),
+    numero_parcela          INTEGER,
+    forma                   TEXT NOT NULL,                                -- BOLETO, PIX, CREDIT_CARD, UNDEFINED
+    status                  TEXT NOT NULL,                                -- PENDING, RECEIVED, CONFIRMED, OVERDUE, REFUNDED...
+    valor_centavos          INTEGER NOT NULL,
+    valor_liquido_centavos  INTEGER,
+    valor_original_centavos INTEGER,
+    vencimento              TEXT NOT NULL,
+    vencimento_original     TEXT,
+    data_emissao            TEXT,
+    data_pagamento          TEXT,
+    data_credito            TEXT,
+    descricao               TEXT,
+    referencia_externa      TEXT,
+    link_fatura             TEXT,
+    link_boleto             TEXT,
+    nosso_numero            TEXT,
+    desconto                TEXT,                                         -- JSON {value, dueDateLimitDays, type}
+    juros                   TEXT,                                         -- JSON {value}
+    multa                   TEXT,                                         -- JSON {value, type}
+    removida                INTEGER NOT NULL DEFAULT 0 CHECK (removida IN (0,1)),
+    payload                 TEXT NOT NULL,
+    sincronizado_em         TEXT NOT NULL,
+    created_by              INTEGER REFERENCES users(id),
+    created_at              TEXT NOT NULL DEFAULT (__NOW__)
+);
+CREATE INDEX asaas_cobrancas_empresa_idx ON asaas_cobrancas(empresa_id, vencimento);
+CREATE INDEX asaas_cobrancas_status_idx ON asaas_cobrancas(status);
+CREATE INDEX asaas_cobrancas_parcel_idx ON asaas_cobrancas(parcelamento_id);
+CREATE INDEX asaas_cobrancas_ref_idx ON asaas_cobrancas(referencia_externa);
+-- Histórico de alterações financeiras (criada, status, valor, vencimento, removida/restaurada), com a origem.
+CREATE TABLE asaas_cobranca_historico (
+    id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+    cobranca_id        TEXT NOT NULL,
+    empresa_id         INTEGER NOT NULL,
+    origem             TEXT NOT NULL CHECK (origem IN ('webhook','sincronizacao','sistema')),
+    evento             TEXT NOT NULL,
+    status_antes       TEXT,
+    status_depois      TEXT,
+    valor_antes        INTEGER,
+    valor_depois       INTEGER,
+    vencimento_antes   TEXT,
+    vencimento_depois  TEXT,
+    usuario_id         INTEGER REFERENCES users(id),
+    created_at         TEXT NOT NULL DEFAULT (__NOW__)
+);
+CREATE INDEX asaas_historico_empresa_idx ON asaas_cobranca_historico(empresa_id, id);
+CREATE INDEX asaas_historico_cobranca_idx ON asaas_cobranca_historico(cobranca_id, id);
+-- Eventos do webhook. evento_id UNIQUE = o mesmo evento nunca é processado duas vezes.
+CREATE TABLE asaas_eventos (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    evento_id     TEXT NOT NULL UNIQUE,
+    evento        TEXT NOT NULL,
+    pagamento_id  TEXT,
+    empresa_id    INTEGER,
+    situacao      TEXT NOT NULL DEFAULT 'recebido' CHECK (situacao IN ('recebido','processado','erro','ignorado')),
+    tentativas    INTEGER NOT NULL DEFAULT 0,
+    erro          TEXT,
+    payload       TEXT NOT NULL,
+    recebido_em   TEXT NOT NULL DEFAULT (__NOW__),
+    processado_em TEXT
+);
+CREATE INDEX asaas_eventos_situacao_idx ON asaas_eventos(situacao, id);
+-- Chave de idempotência da criação de cobrança (evita cobrança duplicada em duplo clique/repetição/timeout).
+CREATE TABLE asaas_criacoes (
+    chave        TEXT PRIMARY KEY,
+    empresa_id   INTEGER NOT NULL REFERENCES empresas(id),
+    usuario_id   INTEGER NOT NULL REFERENCES users(id),
+    cobranca_id  TEXT,
+    situacao     TEXT NOT NULL CHECK (situacao IN ('criando','criada','falhou')),
+    erro         TEXT,
+    created_at   TEXT NOT NULL DEFAULT (__NOW__)
+);
+CREATE TABLE asaas_sincronizacoes (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    tipo           TEXT NOT NULL,
+    origem         TEXT NOT NULL,                                          -- manual | automatica
+    situacao       TEXT NOT NULL CHECK (situacao IN ('rodando','ok','parcial','erro')),
+    usuario_id     INTEGER REFERENCES users(id),
+    resumo         TEXT,
+    erro           TEXT,
+    iniciado_em    TEXT NOT NULL DEFAULT (__NOW__),
+    finalizado_em  TEXT
+);
+-- Erros de comunicação com a API (sem chave, sem dados pessoais).
+CREATE TABLE asaas_falhas (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    operacao    TEXT NOT NULL,
+    status_http INTEGER,
+    mensagem    TEXT NOT NULL,
+    created_at  TEXT NOT NULL DEFAULT (__NOW__)
+);
+INSERT INTO schema_migrations (version) VALUES (10);
+COMMIT;
+""".replace("__NOW__", NOW)
+
 MIGRACOES = [(1, SCHEMA_SQL), (2, SCHEMA_V2_SQL), (3, SCHEMA_V3_SQL), (4, SCHEMA_V4_SQL), (5, SCHEMA_V5_SQL), (6, SCHEMA_V6_SQL), (7, SCHEMA_V7_SQL),
-             (8, SCHEMA_V8_SQL), (9, SCHEMA_V9_SQL)]
+             (8, SCHEMA_V8_SQL), (9, SCHEMA_V9_SQL), (10, SCHEMA_V10_SQL)]
+
+
+def _backup_antes_de_migrar(drv, engine: Engine, primeira: int) -> None:
+    """Cópia consistente do banco ANTES de aplicar migrações novas (arquivo ao lado do banco, pasta backups/).
+    Se a cópia falhar, a migração NÃO roda (melhor parar do que arriscar os dados)."""
+    import sqlite3
+    from datetime import datetime
+    from pathlib import Path
+    caminho = engine.url.database
+    if engine.url.get_backend_name() != "sqlite" or not caminho or caminho == ":memory:":
+        return
+    pasta = Path(caminho).resolve().parent.parent / "backups"
+    pasta.mkdir(parents=True, exist_ok=True)
+    destino = pasta / f"pre-migracao-v{primeira}-{datetime.now().strftime('%Y%m%d-%H%M%S')}.db"
+    dst = sqlite3.connect(str(destino))
+    try:
+        drv.backup(dst)
+        ok = dst.execute("PRAGMA integrity_check").fetchone()[0]
+    finally:
+        dst.close()
+    if ok != "ok":
+        destino.unlink(missing_ok=True)
+        raise RuntimeError(f"Backup antes da migração falhou na verificação de integridade ({ok}); migração cancelada.")
 
 
 def init_db(engine: Engine) -> bool:
@@ -412,6 +563,9 @@ def init_db(engine: Engine) -> bool:
         tem = drv.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='schema_migrations'").fetchone()
         feitas = {r[0] for r in drv.execute("SELECT version FROM schema_migrations")} if tem else set()
         aplicou = False
+        pendentes = [v for v, _ in MIGRACOES if v not in feitas]
+        if feitas and pendentes:
+            _backup_antes_de_migrar(drv, engine, pendentes[0])  # banco com dados + migração pendente: copia antes de mexer
         for versao, sql in MIGRACOES:
             if versao not in feitas:
                 drv.executescript(sql)

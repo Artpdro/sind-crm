@@ -41,6 +41,13 @@ class Settings(BaseSettings):
     receita_intervalo: float = 1.5  # segundos entre consultas da verificação automática (serviços gratuitos limitam o uso)
     max_upload_bytes: int = 5 * 1024 * 1024  # planilha .xlsx (a real tem menos de 1 MB)
     max_anexo_bytes: int = 15 * 1024 * 1024  # foto/arquivo anexado a uma interação (foto de celular tem 2–8 MB)
+    # Integração Asaas (API v3). A chave fica SÓ aqui (servidor): nunca vai para a tela nem para o banco.
+    asaas_api_key: str = ""
+    asaas_ambiente: str = "sandbox"  # sandbox (testes, padrão) | producao
+    asaas_webhook_token: str = ""  # 32–255 caracteres; o Asaas envia no cabeçalho asaas-access-token
+    asaas_webhook_email: str = ""  # contato exigido ao registrar o webhook
+    asaas_sync_auto_minutos: int = 30  # conferência automática (clientes + cobranças) pela API; 0 desliga
+    asaas_timeout: float = 20.0
     frontend_base_url: str = "http://localhost:5173"
     frontend_dist: str = ""  # vazio = ../frontend/dist (telas compiladas servidas pelo próprio servidor na versão local)
     smtp_host: str = ""
@@ -56,6 +63,14 @@ class Settings(BaseSettings):
         if isinstance(dados, dict):
             return {k: v for k, v in dados.items() if not (isinstance(v, str) and v.strip().startswith("#"))}
         return dados
+
+    @field_validator("asaas_ambiente")
+    @classmethod
+    def _ambiente_asaas(cls, v: str) -> str:
+        v = v.strip().lower()
+        if v not in ("sandbox", "producao"):
+            raise ValueError("ASAAS_AMBIENTE deve ser sandbox ou producao.")
+        return v
 
     @field_validator("geocoder_email")
     @classmethod
