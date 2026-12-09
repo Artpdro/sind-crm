@@ -11,7 +11,7 @@ export default function Empresas() {
   const { user } = useAuth();
   const [sp] = useSearchParams(); const [revisao, setRevisao] = useState(sp.get("revisao") === "true");
   const [q, setQ] = useState(""); const [cidade, setCidade] = useState(""); const [sit, setSit] = useState(""); const [porte, setPorte] = useState(sp.get("porte_id") ?? "");
-  const [grupo, setGrupo] = useState(sp.get("grupo") ?? ""); const [ordem, setOrdem] = useState("nome");
+  const [grupo, setGrupo] = useState(sp.get("grupo") ?? ""); const [ordem, setOrdem] = useState("nome"); const [asaas, setAsaas] = useState(sp.get("asaas") ?? "");
   const [page, setPage] = useState(1); const [data, setData] = useState<Resp | null>(null); const [err, setErr] = useState("");
   const [sits, setSits] = useState<Opcao[]>([]); const [portes, setPortes] = useState<Opcao[]>([]); const [grupos, setGrupos] = useState<Opcao[]>([]);
   useEffect(() => {
@@ -26,8 +26,9 @@ export default function Empresas() {
     if (porte === "sem") qs.set("sem_porte", "true"); else if (porte) qs.set("porte_id", porte);
     if (grupo) qs.set("categoria_id", grupo);
     if (revisao) qs.set("revisao", "true");
+    if (asaas) qs.set("asaas", asaas);
     try { setData(await api<Resp>(`/api/empresas?${qs}`)); setErr(""); } catch (e) { setErr((e as Error).message); }
-  }, [q, cidade, sit, porte, grupo, ordem, revisao]);
+  }, [q, cidade, sit, porte, grupo, ordem, revisao, asaas]);
   useEffect(() => { void buscar(page); }, [page]); // eslint-disable-line react-hooks/exhaustive-deps
   const primeira = useRef(true);
   useEffect(() => { if (primeira.current) { primeira.current = false; return; } setPage(1); void buscar(1); }, [ordem]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -43,6 +44,7 @@ export default function Empresas() {
         <label>Situação<select value={sit} onChange={(e) => setSit(e.target.value)}><option value="">Todas</option>{sits.map((s) => <option key={s.id} value={s.id}>{s.nome}</option>)}</select></label>
         <label>Porte<select value={porte} onChange={(e) => setPorte(e.target.value)}><option value="">Todos</option>{portes.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}<option value="sem">Não informado</option></select></label>
         <label>Grupo<select value={grupo} onChange={(e) => setGrupo(e.target.value)}><option value="">Todos</option>{grupos.map((g) => <option key={g.id} value={g.id}>{g.nome}</option>)}</select></label>
+        <label>Asaas<select value={asaas} onChange={(e) => setAsaas(e.target.value)}><option value="">Todas</option><option value="sim">No Asaas</option><option value="nao">Fora do Asaas</option></select></label>
         <label>Ordenar por<select value={ordem} onChange={(e) => setOrdem(e.target.value)}>
           <option value="nome">Nome (A–Z)</option><option value="nome_desc">Nome (Z–A)</option><option value="fantasia">Nome fantasia (A–Z)</option><option value="recentes">Cadastradas recentemente</option></select></label>
         <label className="check"><input type="checkbox" checked={revisao} onChange={(e) => setRevisao(e.target.checked)} />Somente para revisão</label>
@@ -55,7 +57,7 @@ export default function Empresas() {
           <thead><tr><th>Empresa</th><th>CNPJ</th><th>Endereço</th><th>Situação</th><th>Porte</th><th>Receita</th></tr></thead>
           <tbody>{data?.itens.map((e) => (
             <tr key={e.id}>
-              <td><Link to={`/empresas/${e.id}`}>{e.nome}</Link>{e.precisa_revisao && <span className="badge" style={{ background: "#b45309", marginLeft: 8 }}>Revisar</span>}{e.nome_fantasia && <><br /><small className="muted">{e.nome_fantasia}</small></>}</td>
+              <td><Link to={`/empresas/${e.id}`}>{e.nome}</Link>{e.precisa_revisao && <span className="badge" style={{ background: "#b45309", marginLeft: 8 }}>Revisar</span>}{e.asaas_vinculada && <span className="badge" style={{ background: "#2f6b3f", marginLeft: 8 }}>Asaas</span>}{e.nome_fantasia && <><br /><small className="muted">{e.nome_fantasia}</small></>}</td>
               <td>{fmtCnpj(e.cnpj)}</td><td>{endereco(e)}</td>
               <td>{e.situacao_nome ? <span className="badge" style={{ background: e.situacao_cor ?? "#6b7280" }}>{e.situacao_nome}</span> : "—"}</td>
               <td>{e.porte_nome ?? "—"}</td>

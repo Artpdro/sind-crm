@@ -93,6 +93,30 @@ cd ../frontend && npm audit
 - Precisa de internet. Limite de 20 consultas por minuto por usuário; a mesma consulta fica 10 min em cache (botão **Consultar novamente** ignora o cache). Desligue com `RECEITA_CONSULTA=false`; ordem dos serviços em `RECEITA_PROVEDORES`.
 - Segurança: destinos fixos (só https, bloqueia rede interna, não segue redirecionamentos), CNPJ validado (dígito verificador) antes de sair, resposta com tamanho limitado; nada é gravado no banco.
 
+## Integração com o Asaas (API v3) — clientes, boletos e pagamentos
+
+O Asaas é a **fonte** dos clientes e do financeiro; o banco local guarda uma cópia sincronizada (consultas rápidas) mais o que só o sistema tem (grupos, interações, anexos, mapa).
+
+**Primeiros passos (sempre no Sandbox):**
+1. Crie uma conta de testes em **sandbox.asaas.com** → *Integrações → Chaves de API* → gere a chave.
+2. No arquivo `backend\.env` (copie de `.env.example`): `ASAAS_API_KEY=` (cole a chave), `ASAAS_AMBIENTE=sandbox`. **Nunca** compartilhe a chave; ela fica só no servidor.
+3. Reinicie o sistema (`INICIAR.bat`). Na primeira vez com este código, o banco é copiado sozinho para a pasta `backups\` (`pre-migracao-v10-...db`) **antes** de ser migrado.
+4. Menu **Asaas** (só administrador) → *Sincronizar tudo agora*: importa **todos** os clientes (paginando de 100 em 100) e as cobranças. Empresas são casadas por **CNPJ** (nada é duplicado). Clientes com CPF, sem documento, com CNPJ inválido ou repetido ficam listados como ignorados.
+5. Abra uma empresa → aba **Financeiro**: indicadores (pendente / vencido / recebido), histórico de cobranças e de alterações, **Nova cobrança** (valor, descrição, vencimento, desconto, juros, multa, parcelamento), **Ver boleto / Baixar** (PDF), **Linha digitável** (com botão de copiar) e **código de barras**, **Fatura** (link do Asaas), **Atualizar**, **Editar** e **Cancelar/Restaurar** (cancelar é só do administrador). Parcelado gera o **carnê em PDF**.
+6. Só vá para `ASAAS_AMBIENTE=producao` (com a chave de produção) depois de validar tudo no Sandbox.
+
+**Regras:**
+- Cadastro: valor **não vazio** do Asaas vence o local; campo vazio no Asaas nunca apaga o dado local. Editar uma empresa vinculada atualiza o **Asaas primeiro** (se ele recusar, nada é salvo). O CNPJ de empresa vinculada não é alterado aqui.
+- As ~milhares de empresas locais **não** são criadas em massa no Asaas: use *Enviar ao Asaas* na aba Financeiro de cada empresa (procura o CNPJ lá antes; só cria se não existir).
+- Boleto duplicado é evitado por chave de envio (duplo clique, repetição, falha de rede: o sistema confere no Asaas pela referência antes de tentar de novo).
+- Valores ficam em centavos. Erros de comunicação ficam registrados (menu Asaas, sem a chave).
+
+**Atualização automática dos pagamentos:**
+- **Webhook** (`POST /api/asaas/webhook`): trata PAYMENT_CREATED/UPDATED/CONFIRMED/RECEIVED/OVERDUE/DELETED/RESTORED/REFUNDED/PARTIALLY_REFUNDED. Autenticado por token (`ASAAS_WEBHOOK_TOKEN`, 32+ caracteres, e `ASAAS_WEBHOOK_EMAIL`); cada evento é gravado antes de ser processado e o mesmo evento nunca é processado duas vezes. O Asaas só entrega em endereço **público na internet**: num computador local use um túnel (ex.: Cloudflare Tunnel) ou hospedagem, e cadastre o endereço no menu Asaas.
+- **Conferência automática** (`ASAAS_SYNC_AUTO_MINUTOS`, padrão 30): baixa clientes e cobranças pela API e reprocessa eventos com erro. Mantém tudo atualizado mesmo **sem** webhook.
+
+**Testes:** os testes automáticos usam um Asaas simulado (`backend/tests/asaas_fake.py`); o teste com a chave Sandbox real deve ser feito na sua máquina.
+
 ## Segurança e operação (Fase 6)
 Leia **`docs/SEGURANCA.md`**: modelo de ameaças, mapa de controles com os testes que os provam, riscos que continuam, roteiro de DAST e checklist de produção. Backup: `python -m scripts.backup --manter 14` (funciona com o sistema ligado; restaurar = parar o servidor e copiar o arquivo por cima de `data/sindnorte.db`).
 

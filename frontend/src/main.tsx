@@ -10,6 +10,7 @@ import EmpresaForm from "./pages/EmpresaForm";
 import EmpresaPerfil from "./pages/EmpresaPerfil";
 import Empresas from "./pages/Empresas";
 import Grupos from "./pages/Grupos";
+import Asaas from "./pages/Asaas";
 import Home from "./pages/Home";
 import Importar from "./pages/Importar";
 import Localizacao from "./pages/Localizacao";
@@ -66,6 +67,7 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
             <Route path="/relatorios" element={<Protected><Relatorios /></Protected>} />
             <Route path="/localizacao" element={<Protected><Role roles={["admin", "operador"]}><Localizacao /></Role></Protected>} />
             <Route path="/cadastros" element={<Protected><Role roles={["admin"]}><Cadastros /></Role></Protected>} />
+            <Route path="/asaas" element={<Protected><Role roles={["admin"]}><Asaas /></Role></Protected>} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </Layout>

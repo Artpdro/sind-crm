@@ -191,3 +191,26 @@ details.ajuda ul { margin: 8px 0 0; padding-left: 20px; }
 .anexos img { width: 160px; height: 110px; object-fit: cover; border-radius: 6px; border: 1px solid var(--line); }
 .anexar-depois { display: block; font-size: .85rem; margin: 6px 0; color: var(--muted); }
 .btn-link { background: none; border: 0; color: var(--gold-700); text-decoration: underline; cursor: pointer; padding: 0; text-align: left; }
+
+/* ── Aba Financeiro / Asaas ── */
+.abas { display: flex; gap: 4px; border-bottom: 2px solid var(--line); margin: 12px 0 16px; }
+.abas button { background: none; border: 0; padding: 10px 18px; font: inherit; font-weight: 600; color: var(--muted); cursor: pointer; border-bottom: 3px solid transparent; margin-bottom: -2px; }
+.abas button.ativa { color: var(--ink-900); border-bottom-color: var(--gold); }
+.fin-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 12px; margin: 12px 0; }
+.fin-card { display: flex; flex-direction: column; gap: 4px; text-align: left; background: #fff; border: 1px solid var(--line); border-top: 4px solid var(--gold); border-radius: 8px; padding: 12px 14px; font: inherit; }
+button.fin-card { cursor: pointer; }
+.fin-card.ativo { box-shadow: 0 0 0 2px var(--gold); }
+.fin-card strong { font-size: 1.35rem; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.chip { background: #fff; border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; font: inherit; font-size: .85rem; cursor: pointer; }
+.chip.ativo { background: var(--ink-900); color: #fff; border-color: var(--ink-900); }
+.tabela td.acoes { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; font-size: .88rem; }
+.riscada td { opacity: .55; text-decoration: line-through; }
+.riscada td.acoes, .riscada td:nth-child(5) { text-decoration: none; }
+.btn-link.perigo { color: #a33b2d; }
+.codigo-boleto { background: var(--bg); border-radius: 8px; padding: 12px 14px; }
+.linha-dig { font-family: ui-monospace, Consolas, monospace; font-size: 1.05rem; word-break: break-all; margin: 4px 0 10px; }
+.barras { display: block; width: 100%; max-width: 640px; height: 64px; background: #fff; border: 1px solid var(--line); margin-top: 6px; }
+.editar-inline { display: grid; gap: 6px; background: var(--bg); padding: 10px; border-radius: 8px; width: 100%; }
+.ok-msg { color: #2f6b3f; font-weight: 600; }
+.lista-simples { padding-left: 18px; }

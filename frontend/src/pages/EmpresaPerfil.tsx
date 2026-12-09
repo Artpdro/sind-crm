@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api, apiUpload, ApiError } from "../api";
 import { useAuth } from "../auth";
+import Financeiro from "../components/Financeiro";
 import ReceitaBadge, { portePorExtenso } from "../components/ReceitaBadge";
 import { GEO_STATUS, PRECISAO, TIPOS_INTERACAO, fmtCnpj, fmtData, type Anexo, type Empresa, type Interacao, type Opcao } from "../types";
 
@@ -9,6 +10,7 @@ const V = ({ v }: { v: string | number | null | undefined }) => <>{v === null ||
 
 export default function EmpresaPerfil() {
   const { id } = useParams(); const nav = useNavigate(); const { user } = useAuth();
+  const [sp, setSp] = useSearchParams(); const aba = sp.get("aba") === "financeiro" ? "financeiro" : "cadastro";
   const [e, setE] = useState<Empresa | null>(null); const [hist, setHist] = useState<Interacao[]>([]); const [err, setErr] = useState("");
   const [sits, setSits] = useState<Opcao[]>([]);
   const [tipo, setTipo] = useState("visita"); const [desc, setDesc] = useState(""); const [obs, setObs] = useState(""); const [sit, setSit] = useState("");
@@ -96,6 +98,12 @@ export default function EmpresaPerfil() {
       <div className="row"><h1>{e.nome}</h1>
         <div className="row">{escreve && <Link className="btn btn-primary" to={`/empresas/${e.id}/editar`}>Editar</Link>}
           {user?.role === "admin" && <button className="btn btn-danger" onClick={excluir}>Excluir</button>}</div></div>
+      <div className="abas" role="tablist">
+        <button role="tab" aria-selected={aba === "cadastro"} className={aba === "cadastro" ? "ativa" : ""} onClick={() => setSp({}, { replace: true })}>Cadastro</button>
+        <button role="tab" aria-selected={aba === "financeiro"} className={aba === "financeiro" ? "ativa" : ""} onClick={() => setSp({ aba: "financeiro" }, { replace: true })}>
+          Financeiro{e.asaas_vinculada ? <span className="badge" style={{ background: "#2f6b3f", marginLeft: 6 }}>Asaas</span> : null}</button>
+      </div>
+      {aba === "financeiro" ? <Financeiro empresaId={e.id} escreve={escreve} admin={admin} temCnpj={!!e.cnpj} /> : (<>
       {e.precisa_revisao && (
         <div className="card aviso-box" role="status"><h2>Precisa de revisão</h2>
           <ul>{e.motivos_revisao.map((m, i) => <li key={i}>{m}</li>)}</ul>
@@ -169,6 +177,7 @@ export default function EmpresaPerfil() {
               {escreve && <label className="anexar-depois">Anexar foto/arquivo<input key={`${h.id}-${inputKey}`} type="file" accept={ACEITA} onChange={(x) => void anexarDepois(h.id, x.target.files?.[0])} /></label>}
               {h.situacao_resultante && <span className="badge" style={{ background: "#34312c" }}>Situação: {h.situacao_resultante}</span>}</li>))}</ol>)}
       </article>
+      </>)}
     </section>
   );
 }

@@ -6,7 +6,7 @@ export type Empresa = {
   cep: string | null; rua: string | null; numero: string | null; complemento: string | null; bairro: string | null;
   cidade: string | null; estado: string | null; situacao_id: number | null; situacao_nome: string | null; situacao_cor: string | null;
   porte_id: number | null; porte_nome: string | null; tipo_empresa_id: number | null; tipo_nome: string | null;
-  informacoes_adicionais: string | null; latitude: number | null; longitude: number | null; geocode_status: string;
+  asaas_vinculada?: boolean; informacoes_adicionais: string | null; latitude: number | null; longitude: number | null; geocode_status: string;
   geocode_desatualizada: boolean; precisa_revisao: boolean; motivos_revisao: string[]; geocode_precisao: string | null; geocode_fonte?: string | null; geocode_erro: string | null; cnpj_original: string | null;
   receita_status: "pendente" | "ok" | "nao_encontrado" | "sem_cnpj" | "erro"; receita_classificacao: "ativa" | "inapta" | "inativa" | "desconhecida" | null;
   receita_situacao: string | null; receita_data_situacao: string | null; receita_motivo: string | null; receita_porte: string | null;

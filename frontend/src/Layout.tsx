@@ -32,6 +32,7 @@ export default function Layout({ children }: { children: ReactNode }) {
                 {user.role !== "visualizador" && <NavLink to="/empresas/nova" end={false} onClick={() => setOpen(false)}>Cadastrar</NavLink>}
                 {user.role !== "visualizador" && <NavLink to="/localizacao" end={false} onClick={() => setOpen(false)}>Localização</NavLink>}
                 {user.role === "admin" && <NavLink to="/importar" end={false} onClick={() => setOpen(false)}>Importar</NavLink>}
+                {user.role === "admin" && <NavLink to="/asaas" end={false} onClick={() => setOpen(false)}>Asaas</NavLink>}
                 {user.role === "admin" && <NavLink to="/cadastros" end={false} onClick={() => setOpen(false)}>Cadastros</NavLink>}
                 <span className="who"><strong>{user.username}</strong><br />{ROLE[user.role]}</span>
                 <button className="btn btn-ghost" onClick={async () => { await logout(); nav("/login"); }}>Sair</button>
