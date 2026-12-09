@@ -427,3 +427,17 @@ def test_falha_na_api_no_meio_da_sincronizacao_vira_parcial_ou_erro(asaas, owner
         s = db.execute(text("SELECT situacao, erro FROM asaas_sincronizacoes WHERE id = :i"), {"i": rid}).one()
         assert s[0] == "erro" and s[1]
         assert db.execute(text("SELECT count(*) FROM asaas_falhas")).scalar_one() == 1
+
+
+def test_painel_geral_para_a_tela_inicial(asaas, login, owner_engine):
+    c, h, eid, cli = _setup(asaas, login, owner_engine)
+    asaas.add_cobranca(cli["id"], 100.0)
+    asaas.add_cobranca(cli["id"], 250.0, "2020-01-01", status="OVERDUE")
+    asaas.pagar(asaas.add_cobranca(cli["id"], 40.0)["id"])
+    c.post(f"/api/asaas/empresas/{eid}/sincronizar", headers=h)
+    p = c.get("/api/asaas/painel").json()
+    assert p["totais"]["pendente"] == {"valor_centavos": 10000, "quantidade": 1}
+    assert p["totais"]["vencida"]["valor_centavos"] == 25000 and p["totais"]["paga"]["valor_centavos"] == 4000
+    assert p["maiores_vencidos"][0]["id"] == eid and p["maiores_vencidos"][0]["valor_centavos"] == 25000
+    c2, _ = login("vera", role="visualizador")
+    assert c2.get("/api/asaas/painel").status_code == 200

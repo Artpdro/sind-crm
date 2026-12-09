@@ -68,6 +68,25 @@ def status(user=Depends(sessions.current_user), db: Connection = Depends(get_db)
     }
 
 
+@router.get("/painel")
+def painel(user=Depends(sessions.current_user), db: Connection = Depends(get_db)):
+    """Resumo financeiro de TODAS as empresas (para a tela inicial): totais por situação e quem mais deve."""
+    tot = {g: {"valor_centavos": 0, "quantidade": 0} for g in ("pendente", "vencida", "paga", "estornada")}
+    for r in db.execute(text("SELECT status, removida, count(*) AS n, sum(valor_centavos) AS v FROM asaas_cobrancas GROUP BY status, removida")).mappings():
+        g = svc.grupo_status(r["status"], bool(r["removida"]))
+        if g != "cancelada":
+            tot[g]["valor_centavos"] += r["v"] or 0
+            tot[g]["quantidade"] += r["n"]
+    vencidas = db.execute(text(
+        "SELECT e.id, e.nome, count(*) AS quantidade, sum(c.valor_centavos) AS valor_centavos, min(c.vencimento) AS mais_antiga "
+        "FROM asaas_cobrancas c JOIN empresas e ON e.id = c.empresa_id WHERE c.removida = 0 AND c.status IN ('OVERDUE','DUNNING_REQUESTED') "
+        "AND e.deleted_at IS NULL GROUP BY e.id ORDER BY valor_centavos DESC LIMIT 5")).mappings().all()
+    return {"configurado": ac.configurado(), "ambiente": get_settings().asaas_ambiente,
+            "empresas_vinculadas": db.execute(text("SELECT count(*) FROM asaas_clientes WHERE removido_no_asaas = 0")).scalar_one(),
+            "totais": tot, "maiores_vencidos": [dict(r) for r in vencidas],
+            "ultima_sincronizacao": db.execute(text("SELECT max(finalizado_em) FROM asaas_sincronizacoes WHERE situacao IN ('ok','parcial')")).scalar_one()}
+
+
 @router.post("/sincronizar", status_code=202)
 def sincronizar(request: Request, tipo: Literal["completa", "clientes", "cobrancas"] = Query("completa"),
                 user=Depends(so_admin), db: Connection = Depends(get_db)):

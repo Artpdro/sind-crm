@@ -210,7 +210,17 @@ button.fin-card { cursor: pointer; }
 .btn-link.perigo { color: #a33b2d; }
 .codigo-boleto { background: var(--bg); border-radius: 8px; padding: 12px 14px; }
 .linha-dig { font-family: ui-monospace, Consolas, monospace; font-size: 1.05rem; word-break: break-all; margin: 4px 0 10px; }
-.barras { display: block; width: 100%; max-width: 640px; height: 64px; background: #fff; border: 1px solid var(--line); margin-top: 6px; }
+.codigo-barras { display: block; width: 100%; max-width: 640px; height: 64px; background: #fff; border: 1px solid var(--line); margin-top: 6px; }
 .editar-inline { display: grid; gap: 6px; background: var(--bg); padding: 10px; border-radius: 8px; width: 100%; }
 .ok-msg { color: #2f6b3f; font-weight: 600; }
 .lista-simples { padding-left: 18px; }
+.asaas-home { margin: 16px 0; }
+a.fin-card { text-decoration: none; color: inherit; }
+a.fin-card:hover { box-shadow: 0 0 0 2px var(--gold); }
+.passos { list-style: none; padding: 0; margin: 0 0 16px; display: grid; gap: 8px; }
+.passos li { display: flex; gap: 12px; align-items: flex-start; background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px; }
+.passos .marca { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; color: #fff; background: var(--muted); }
+.passos .marca.ok { background: #2f6b3f; } .passos .marca.pendente { background: #a33b2d; }
+.passo-a-passo { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; margin: 12px 0; }
+.passo-a-passo summary { cursor: pointer; font-weight: 600; color: var(--gold-dark, var(--ink)); }
+.passo-a-passo .passos { margin: 12px 0 4px; }

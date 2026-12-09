@@ -101,7 +101,7 @@ export default function EmpresaPerfil() {
       <div className="abas" role="tablist">
         <button role="tab" aria-selected={aba === "cadastro"} className={aba === "cadastro" ? "ativa" : ""} onClick={() => setSp({}, { replace: true })}>Cadastro</button>
         <button role="tab" aria-selected={aba === "financeiro"} className={aba === "financeiro" ? "ativa" : ""} onClick={() => setSp({ aba: "financeiro" }, { replace: true })}>
-          Financeiro{e.asaas_vinculada ? <span className="badge" style={{ background: "#2f6b3f", marginLeft: 6 }}>Asaas</span> : null}</button>
+          Financeiro{e.asaas_vinculada ? <span className="badge" style={{ background: "#2f6b3f", marginLeft: 6 }}>{admin ? "Asaas" : "ativo"}</span> : null}</button>
       </div>
       {aba === "financeiro" ? <Financeiro empresaId={e.id} escreve={escreve} admin={admin} temCnpj={!!e.cnpj} /> : (<>
       {e.precisa_revisao && (

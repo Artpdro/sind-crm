@@ -44,7 +44,7 @@ export default function Empresas() {
         <label>Situação<select value={sit} onChange={(e) => setSit(e.target.value)}><option value="">Todas</option>{sits.map((s) => <option key={s.id} value={s.id}>{s.nome}</option>)}</select></label>
         <label>Porte<select value={porte} onChange={(e) => setPorte(e.target.value)}><option value="">Todos</option>{portes.map((p) => <option key={p.id} value={p.id}>{p.nome}</option>)}<option value="sem">Não informado</option></select></label>
         <label>Grupo<select value={grupo} onChange={(e) => setGrupo(e.target.value)}><option value="">Todos</option>{grupos.map((g) => <option key={g.id} value={g.id}>{g.nome}</option>)}</select></label>
-        <label>Asaas<select value={asaas} onChange={(e) => setAsaas(e.target.value)}><option value="">Todas</option><option value="sim">No Asaas</option><option value="nao">Fora do Asaas</option></select></label>
+        <label>{user?.role === "admin" ? "Asaas" : "Cobranças"}<select value={asaas} onChange={(e) => setAsaas(e.target.value)}><option value="">Todas</option><option value="sim">{user?.role === "admin" ? "No Asaas" : "Com cobranças habilitadas"}</option><option value="nao">{user?.role === "admin" ? "Fora do Asaas" : "Sem cobranças habilitadas"}</option></select></label>
         <label>Ordenar por<select value={ordem} onChange={(e) => setOrdem(e.target.value)}>
           <option value="nome">Nome (A–Z)</option><option value="nome_desc">Nome (Z–A)</option><option value="fantasia">Nome fantasia (A–Z)</option><option value="recentes">Cadastradas recentemente</option></select></label>
         <label className="check"><input type="checkbox" checked={revisao} onChange={(e) => setRevisao(e.target.checked)} />Somente para revisão</label>
@@ -57,7 +57,7 @@ export default function Empresas() {
           <thead><tr><th>Empresa</th><th>CNPJ</th><th>Endereço</th><th>Situação</th><th>Porte</th><th>Receita</th></tr></thead>
           <tbody>{data?.itens.map((e) => (
             <tr key={e.id}>
-              <td><Link to={`/empresas/${e.id}`}>{e.nome}</Link>{e.precisa_revisao && <span className="badge" style={{ background: "#b45309", marginLeft: 8 }}>Revisar</span>}{e.asaas_vinculada && <span className="badge" style={{ background: "#2f6b3f", marginLeft: 8 }}>Asaas</span>}{e.nome_fantasia && <><br /><small className="muted">{e.nome_fantasia}</small></>}</td>
+              <td><Link to={`/empresas/${e.id}`}>{e.nome}</Link>{e.precisa_revisao && <span className="badge" style={{ background: "#b45309", marginLeft: 8 }}>Revisar</span>}{e.asaas_vinculada && <span className="badge" style={{ background: "#2f6b3f", marginLeft: 8 }}>{user?.role === "admin" ? "Asaas" : "Cobranças"}</span>}{e.nome_fantasia && <><br /><small className="muted">{e.nome_fantasia}</small></>}</td>
               <td>{fmtCnpj(e.cnpj)}</td><td>{endereco(e)}</td>
               <td>{e.situacao_nome ? <span className="badge" style={{ background: e.situacao_cor ?? "#6b7280" }}>{e.situacao_nome}</span> : "—"}</td>
               <td>{e.porte_nome ?? "—"}</td>

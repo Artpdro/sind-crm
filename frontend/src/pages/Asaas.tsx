@@ -43,6 +43,14 @@ export default function Asaas() {
     <section>
       <h1>Integração com o Asaas</h1>
       {err && <p role="alert" className="error">{err}</p>}{msg && <p role="status" className="ok-msg">{msg}</p>}
+      <ol className="passos" aria-label="Situação da integração">
+        <li><span className={"marca " + (s.configurado ? "ok" : "pendente")}>{s.configurado ? "✓" : "1"}</span><div><strong>Chave de API</strong><br />
+          <span className="muted">{s.configurado ? "Configurada no servidor." : "Falta informar ASAAS_API_KEY no arquivo .env e reiniciar o sistema."}</span></div></li>
+        <li><span className={"marca " + (s.empresas_vinculadas > 0 ? "ok" : "pendente")}>{s.empresas_vinculadas > 0 ? "✓" : "2"}</span><div><strong>Clientes importados do Asaas</strong><br />
+          <span className="muted">{s.empresas_vinculadas > 0 ? `${s.empresas_vinculadas} empresa(s) vinculada(s).` : "Clique em “Sincronizar tudo agora” abaixo."}</span></div></li>
+        <li><span className={"marca " + (s.eventos_recebidos > 0 ? "ok" : "")}>{s.eventos_recebidos > 0 ? "✓" : "3"}</span><div><strong>Pagamentos em tempo real (opcional)</strong><br />
+          <span className="muted">{s.eventos_recebidos > 0 ? "Webhook funcionando." : "Sem webhook, os pagamentos se atualizam pela conferência automática."}</span></div></li>
+      </ol>
       <div className="grid2">
         <article className="card"><h2>Situação</h2><dl>
           <dt>Chave de API</dt><dd>{s.configurado ? "Configurada (no servidor)" : <span className="error">Não configurada — defina ASAAS_API_KEY no .env e reinicie</span>}</dd>

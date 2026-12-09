@@ -34,12 +34,12 @@ export default function Financeiro({ empresaId, escreve, admin, temCnpj }: { emp
     setBusy(nome); setErr(""); setMsg("");
     try { await f(); setMsg(ok); await carregar(); } catch (x) { setErr(x instanceof ApiError ? x.message : "Falha de conexão."); } finally { setBusy(""); }
   }
-  const enviar = () => acao("enviar", () => api(`${base}/enviar`, { method: "POST" }), "Empresa sincronizada com o Asaas.");
+  const enviar = () => acao("enviar", () => api(`${base}/enviar`, { method: "POST" }), "Empresa habilitada para cobranças.");
   const atualizar = () => acao("sync", async () => { const r = await api<{ criadas: number; alteradas: number }>(`${base}/sincronizar`, { method: "POST" }); setMsg(`Atualizado: ${r.criadas} nova(s), ${r.alteradas} alterada(s).`); }, "");
-  const cancelar = (c: Cobranca) => confirm(`Cancelar a cobrança de ${brl(c.valor_centavos)} (venc. ${dataBr(c.vencimento)}) no Asaas?`) &&
-    acao("c" + c.asaas_id, () => api(`${base}/cobrancas/${c.asaas_id}`, { method: "DELETE" }), "Cobrança cancelada no Asaas.");
+  const cancelar = (c: Cobranca) => confirm(`Cancelar a cobrança de ${brl(c.valor_centavos)} (venc. ${dataBr(c.vencimento)}) ?`) &&
+    acao("c" + c.asaas_id, () => api(`${base}/cobrancas/${c.asaas_id}`, { method: "DELETE" }), "Cobrança cancelada.");
   const restaurar = (c: Cobranca) => acao("c" + c.asaas_id, () => api(`${base}/cobrancas/${c.asaas_id}/restaurar`, { method: "POST" }), "Cobrança restaurada.");
-  const status = (c: Cobranca) => acao("c" + c.asaas_id, () => api(`${base}/cobrancas/${c.asaas_id}/atualizar`, { method: "POST" }), "Situação atualizada com o Asaas.");
+  const status = (c: Cobranca) => acao("c" + c.asaas_id, () => api(`${base}/cobrancas/${c.asaas_id}/atualizar`, { method: "POST" }), "Situação atualizada.");
   async function verLinha(c: Cobranca) {
     if (aberta === c.asaas_id) { setAberta(null); return; }
     setAberta(c.asaas_id); setLinha(null); setErr("");
@@ -52,20 +52,33 @@ export default function Financeiro({ empresaId, escreve, admin, temCnpj }: { emp
   return (
     <div className="fin">
       <div className="row">
-        <h2>Financeiro <span className="badge" style={{ background: d.ambiente === "producao" ? "#2f6b3f" : "#84662f" }}>{d.ambiente === "producao" ? "Asaas · produção" : "Asaas · sandbox (testes)"}</span></h2>
+        <h2>Financeiro{admin && <span className="badge" style={{ background: d.ambiente === "producao" ? "#2f6b3f" : "#84662f", marginLeft: 8 }}>{d.ambiente === "producao" ? "Asaas · produção" : "Asaas · sandbox (testes)"}</span>}</h2>
         <div className="row">
-          {d.vinculada && <button className="btn btn-outline" onClick={atualizar} disabled={!!busy}>{busy === "sync" ? "Atualizando…" : "Atualizar do Asaas"}</button>}
+          {d.vinculada && <button className="btn btn-outline" onClick={atualizar} disabled={!!busy}>{busy === "sync" ? "Atualizando…" : "Atualizar valores"}</button>}
           {escreve && d.vinculada && !d.removido_no_asaas && <button className="btn btn-primary" onClick={() => setAbrirForm((v) => !v)}>{abrirForm ? "Fechar" : "Nova cobrança"}</button>}
         </div>
       </div>
+      <details className="passo-a-passo">
+        <summary>Passo a passo: como cobrar uma empresa</summary>
+        <ol className="passos">
+          <li><span className="marca">1</span><div><strong>Habilite a empresa</strong><br /><span className="muted">Se aparecer o aviso “ainda não está habilitada”, confira se o CNPJ está cadastrado e clique em “Habilitar cobranças”. Isso é feito só uma vez.</span></div></li>
+          <li><span className="marca">2</span><div><strong>Clique em “Nova cobrança”</strong><br /><span className="muted">Informe o valor, o vencimento e uma descrição (ex.: “Contribuição sindical 2026”). Desconto, juros e multa são opcionais. Para dividir, marque “Parcelado”.</span></div></li>
+          <li><span className="marca">3</span><div><strong>Gere o boleto</strong><br /><span className="muted">Clique em “Gerar boleto”. Ele aparece na lista logo abaixo.</span></div></li>
+          <li><span className="marca">4</span><div><strong>Envie ao cliente</strong><br /><span className="muted">Use “Ver boleto” ou “Baixar” (PDF), ou “Linha digitável” para copiar o código e mandar por mensagem.</span></div></li>
+          <li><span className="marca">5</span><div><strong>Acompanhe o pagamento</strong><br /><span className="muted">Os cartões no topo mostram o que está pendente, vencido e recebido. Clique em um deles para filtrar a lista. Se precisar, use “Atualizar valores”.</span></div></li>
+          <li><span className="marca">6</span><div><strong>Corrigiu algo errado?</strong><br /><span className="muted">“Editar” altera valor, vencimento e descrição de uma cobrança em aberto. “Cancelar” só pode ser feito pelo administrador.</span></div></li>
+        </ol>
+      </details>
       {err && <p role="alert" className="error">{err}</p>}
       {msg && <p role="status" className="ok-msg">{msg}</p>}
 
-      {!d.configurado && <div className="card aviso-box"><p><strong>Integração não configurada.</strong> Informe a chave de API no arquivo <code>.env</code> (<code>ASAAS_API_KEY</code>) e reinicie o sistema.</p></div>}
+      {!d.configurado && <div className="card aviso-box">{admin
+        ? <p><strong>Integração não configurada.</strong> Informe a chave de API no arquivo <code>.env</code> (<code>ASAAS_API_KEY</code>) e reinicie o sistema.</p>
+        : <p><strong>O financeiro ainda não está disponível.</strong> Avise o administrador do sistema.</p>}</div>}
       {d.configurado && !d.vinculada && (
-        <div className="card aviso-box"><p><strong>Esta empresa ainda não está no Asaas.</strong> Ao enviar, o sistema procura um cliente com o mesmo CNPJ no Asaas (e vincula) e só cria um novo se não achar.</p>
-          {!temCnpj ? <p className="muted">É preciso cadastrar o CNPJ da empresa antes.</p> : escreve ? <button className="btn btn-primary" onClick={enviar} disabled={!!busy}>{busy === "enviar" ? "Enviando…" : "Enviar ao Asaas"}</button> : <p className="muted">Peça a um operador para enviar.</p>}</div>)}
-      {d.removido_no_asaas && <div className="card aviso-box"><p>Este cliente foi removido no Asaas. O histórico abaixo foi mantido, mas não é possível gerar novas cobranças.</p></div>}
+        <div className="card aviso-box"><p><strong>Esta empresa ainda não está habilitada para cobranças.</strong> {admin ? "Ao enviar, o sistema procura um cliente com o mesmo CNPJ no Asaas (e vincula) e só cria um novo se não achar." : "Clique em “Habilitar cobranças” para poder gerar boletos para ela."}</p>
+          {!temCnpj ? <p className="muted">É preciso cadastrar o CNPJ da empresa antes.</p> : escreve ? <button className="btn btn-primary" onClick={enviar} disabled={!!busy}>{busy === "enviar" ? "Enviando…" : admin ? "Enviar ao Asaas" : "Habilitar cobranças"}</button> : <p className="muted">Peça a um operador para enviar.</p>}</div>)}
+      {d.removido_no_asaas && <div className="card aviso-box"><p>Este cliente foi desativado no sistema financeiro. O histórico abaixo foi mantido, mas não é possível gerar novas cobranças. Fale com o administrador.</p></div>}
 
       {d.vinculada && (<>
         <div className="fin-cards">
@@ -77,7 +90,7 @@ export default function Financeiro({ empresaId, escreve, admin, temCnpj }: { emp
           <div className="fin-card" style={{ borderTopColor: GRUPO_COR.estornada }}><span className="muted">Estornado / cancelado</span>
             <strong>{brl(d.resumo.estornada.valor_centavos)}</strong><span className="muted">{d.resumo.estornada.quantidade} estornada(s) · {d.resumo.canceladas} cancelada(s)</span></div>
         </div>
-        {d.sincronizado_em && <p className="muted">Cliente sincronizado com o Asaas em {dataBr(d.sincronizado_em)}. Os pagamentos se atualizam sozinhos (webhook e conferência automática).</p>}
+        {d.sincronizado_em && <p className="muted">{admin ? `Cliente sincronizado com o Asaas em ${dataBr(d.sincronizado_em)}. Os pagamentos se atualizam sozinhos (webhook e conferência automática).` : `Valores atualizados em ${dataBr(d.sincronizado_em)}. Os pagamentos aparecem aqui automaticamente.`}</p>}
 
         {abrirForm && <NovaCobranca base={base} onFeito={(m) => { setAbrirForm(false); setMsg(m); void carregar(); }} setErr={setErr} />}
 
@@ -115,7 +128,7 @@ export default function Financeiro({ empresaId, escreve, admin, temCnpj }: { emp
         <article className="card"><h3>Histórico de alterações financeiras</h3>
           {d.historico.length === 0 ? <p className="muted">Nada registrado ainda.</p> : (
             <ol className="timeline">{d.historico.map((h) => (
-              <li key={h.id}><strong>{dataBr(h.created_at)}</strong> · {EVENTO_PT[h.evento] ?? h.evento} <span className="muted">({ORIGEM_PT[h.origem] ?? h.origem}{h.usuario ? ` · ${h.usuario}` : ""})</span>
+              <li key={h.id}><strong>{dataBr(h.created_at)}</strong> · {EVENTO_PT[h.evento] ?? h.evento} <span className="muted">({admin ? `${ORIGEM_PT[h.origem] ?? h.origem}${h.usuario ? " · " : ""}` : ""}{h.usuario ?? ""})</span>
                 <div className="muted">{h.descricao || "Cobrança"} · {h.valor_depois !== null ? brl(h.valor_depois) : ""} · venc. {dataBr(h.vencimento_depois)}
                   {!h.status_antes && h.status_depois && <> · {STATUS_PT[h.status_depois] ?? h.status_depois}</>}
                   {h.status_antes && h.status_antes !== h.status_depois && <> · {STATUS_PT[h.status_antes] ?? h.status_antes} → {h.status_depois ? STATUS_PT[h.status_depois] ?? h.status_depois : "—"}</>}
@@ -129,7 +142,7 @@ export default function Financeiro({ empresaId, escreve, admin, temCnpj }: { emp
 
 function CodigoBoleto({ linha }: { linha: { linha_digitavel: string | null; codigo_barras: string | null } | null }) {
   const [copiado, setCopiado] = useState(false);
-  if (!linha) return <p className="muted">Consultando o Asaas…</p>;
+  if (!linha) return <p className="muted">Consultando o código do boleto…</p>;
   if (!linha.linha_digitavel) return <p className="muted">O boleto ainda está sendo registrado. Tente novamente em instantes.</p>;
   return (
     <div className="codigo-boleto">
@@ -162,7 +175,7 @@ function NovaCobranca({ base, onFeito, setErr }: { base: string; onFeito: (m: st
     try {
       const r = await api<{ repetida: boolean; parcelas_criadas: number }>(`${base}/cobrancas`, { method: "POST", body: corpo });
       chave.current = novaChave();  // só troca a chave depois do sucesso: tentar de novo após falha NÃO duplica
-      onFeito(r.repetida ? "Esta cobrança já havia sido criada (nada duplicado)." : parcelado ? `${r.parcelas_criadas} parcelas criadas no Asaas.` : "Boleto criado no Asaas.");
+      onFeito(r.repetida ? "Esta cobrança já havia sido criada (nada duplicado)." : parcelado ? `${r.parcelas_criadas} parcelas criadas.` : "Boleto gerado.");
     } catch (x) { setErr(x instanceof ApiError ? x.message : "Falha de conexão. Pode tentar de novo: a cobrança não será duplicada."); }
     finally { enviando.current = false; setSalvando(false); }
   }
@@ -181,8 +194,8 @@ function NovaCobranca({ base, onFeito, setErr }: { base: string; onFeito: (m: st
       {parcelado && (<>
         <label>Nº de parcelas<input type="number" min={2} max={24} value={np} onChange={(e) => setNp(e.target.value)} /></label>
         <label>O valor informado é<select value={modo} onChange={(e) => setModo(e.target.value)}><option value="parcela">de cada parcela</option><option value="total">o total (dividido)</option></select></label></>)}
-      <p className="muted full">A cobrança é criada diretamente no Asaas, vinculada a este cliente. Juros e multa seguem as regras do Asaas.</p>
-      <div className="full"><button className="btn btn-primary" disabled={salvando}>{salvando ? "Criando no Asaas…" : "Gerar boleto"}</button></div>
+      <p className="muted full">O boleto é gerado na hora e fica vinculado a esta empresa. Os campos de desconto, juros e multa são opcionais.</p>
+      <div className="full"><button className="btn btn-primary" disabled={salvando}>{salvando ? "Gerando boleto…" : "Gerar boleto"}</button></div>
     </form>
   );
 }
@@ -196,7 +209,7 @@ function Editar({ base, c, onFeito, setErr }: { base: string; c: Cobranca; onFei
       await api(`${base}/cobrancas/${c.asaas_id}`, { method: "PATCH", body: { valor: num(v), vencimento: venc, descricao: desc.trim() || undefined,
         ...(c.desconto ? { desconto_valor: c.desconto.value, desconto_tipo: c.desconto.type, desconto_dias: c.desconto.dueDateLimitDays } : {}),
         ...(c.juros ? { juros_percentual: c.juros.value } : {}), ...(c.multa ? { multa_valor: c.multa.value, multa_tipo: c.multa.type } : {}) } });
-      setAberto(false); onFeito("Cobrança atualizada no Asaas.");
+      setAberto(false); onFeito("Cobrança atualizada.");
     } catch (x) { setErr(x instanceof ApiError ? x.message : "Falha de conexão."); } finally { setSalvando(false); }
   }
   if (!aberto) return <button type="button" className="btn-link" onClick={() => setAberto(true)}>Editar</button>;
