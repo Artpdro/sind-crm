@@ -1,6 +1,8 @@
 export type Opcao = { id: number; nome: string; ativa: boolean; cor?: string; ordem?: number };
 export type Campo = { id: number; chave: string; rotulo: string; tipo: "booleano" | "data" | "texto" | "numero" | "selecao"; opcoes: string[] | null; obrigatorio: boolean };
 export type Empresa = {
+  situacao_financeira?: "em_debito" | "em_dia" | "a_vencer" | "sem_vinculo"; fin_vencido_qtd?: number; fin_vencido_centavos?: number;
+  fin_a_vencer_qtd?: number; fin_a_vencer_centavos?: number; fin_proximo_vencimento?: string | null;
   id: number; version: number; nome: string; nome_fantasia: string | null; cnpj: string | null;
   email: string | null; emails_adicionais: string[]; celular: string | null; fone: string | null;
   cep: string | null; rua: string | null; numero: string | null; complemento: string | null; bairro: string | null;

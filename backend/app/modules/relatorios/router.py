@@ -52,6 +52,8 @@ def _criterios_empresas(db: Connection, f: Filtros) -> list[tuple[str, str]]:
         c.append(("Porte", "Não informado"))
     if f.revisao:
         c.append(("Cadastro", "Apenas empresas marcadas para revisão"))
+    if f.financeiro:
+        c.append(("Situação financeira", {"em_debito": "Em débito", "em_dia": "Em dia", "a_vencer": "Boletos a vencer", "sem_vinculo": "Sem dados financeiros"}[f.financeiro]))
     if f.geocode_status:
         c.append(("Localização", pdf.GEO.get(f.geocode_status, f.geocode_status)))
     for item in f.campos:

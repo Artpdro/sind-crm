@@ -26,6 +26,7 @@ from app.modules.grupos.router import router as grupos_router
 from app.modules.anexos.router import router as anexos_router
 from app.modules.asaas.auto import auto_asaas
 from app.modules.asaas.router import router as asaas_router
+from app.modules.exportacao.router import router as exportacao_router
 from app.schema import init_db
 from app.modules.users.router import router as users_router
 
@@ -202,6 +203,7 @@ app.include_router(receita_router)
 app.include_router(grupos_router)
 app.include_router(anexos_router)
 app.include_router(asaas_router)
+app.include_router(exportacao_router)
 
 
 # ───────── Telas (versão local: o próprio servidor entrega o frontend já compilado em frontend/dist) ─────────

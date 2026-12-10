@@ -1,6 +1,6 @@
 """CLI administrativa (rodar no computador do sistema, nunca exposta na web).
   python -m scripts.admin create-admin USUARIO [--email E]
-  python -m scripts.admin create-user USUARIO --perfil operador|visualizador|admin [--email E] [--nome "Nome"] [--sem-troca]
+  python -m scripts.admin create-user USUARIO --perfil comum|admin [--email E] [--nome "Nome"] [--sem-troca]
   python -m scripts.admin reset-password USUARIO
   python -m scripts.admin list-users
   python -m scripts.admin set-active USUARIO sim|nao
@@ -20,7 +20,7 @@ from app.db import get_engine
 from app.schema import init_db
 from app.security.passwords import hash_password, validate_password_policy
 
-PERFIS = ("admin", "operador", "visualizador")
+PERFIS = ("admin", "comum")
 USUARIO_RE = re.compile(r"[A-Za-z0-9._-]{3,50}")
 
 

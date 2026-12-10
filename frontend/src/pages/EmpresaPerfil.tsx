@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { api, apiUpload, ApiError } from "../api";
+import { api, apiUpload, ApiError, baixar } from "../api";
 import { useAuth, podeEscrever } from "../auth";
 import Financeiro from "../components/Financeiro";
 import ReceitaBadge, { portePorExtenso } from "../components/ReceitaBadge";
@@ -15,6 +15,13 @@ export default function EmpresaPerfil() {
   const [sits, setSits] = useState<Opcao[]>([]);
   const [tipo, setTipo] = useState("visita"); const [desc, setDesc] = useState(""); const [obs, setObs] = useState(""); const [sit, setSit] = useState("");
   const escreve = podeEscrever(user); const admin = user?.role === "admin";
+  const [exportandoResumo, setExportandoResumo] = useState(false);
+  async function exportarResumo() {
+    setExportandoResumo(true); setErr("");
+    try { await baixar(`/api/exportar/empresas/${id}/resumo.pdf`, `resumo-empresa-${id}.pdf`); }
+    catch (x) { setErr(x instanceof ApiError ? x.message : "Não foi possível gerar o PDF."); }
+    finally { setExportandoResumo(false); }
+  }
   const [arqs, setArqs] = useState<File[]>([]); const [inputKey, setInputKey] = useState(0);
   const ACEITA = "image/*,.heic,.heif,.pdf,.docx,.xlsx";
 
@@ -96,7 +103,7 @@ export default function EmpresaPerfil() {
   return (
     <section>
       <div className="row"><h1>{e.nome}</h1>
-        <div className="row">{escreve && <Link className="btn btn-primary" to={`/empresas/${e.id}/editar`}>Editar</Link>}
+        <div className="row"><button type="button" className="btn btn-outline" disabled={exportandoResumo} onClick={() => void exportarResumo()}>{exportandoResumo ? "Gerando PDF…" : "Exportar resumo em PDF"}</button>{escreve && <Link className="btn btn-primary" to={`/empresas/${e.id}/editar`}>Editar</Link>}
           {user?.role === "admin" && <button className="btn btn-danger" onClick={excluir}>Excluir</button>}</div></div>
       <div className="abas" role="tablist">
         <button role="tab" aria-selected={aba === "cadastro"} className={aba === "cadastro" ? "ativa" : ""} onClick={() => setSp({}, { replace: true })}>Cadastro</button>

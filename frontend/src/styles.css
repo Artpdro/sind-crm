@@ -224,3 +224,11 @@ a.fin-card:hover { box-shadow: 0 0 0 2px var(--gold); }
 .passo-a-passo { background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; margin: 12px 0; }
 .passo-a-passo summary { cursor: pointer; font-weight: 600; color: var(--gold-dark, var(--ink)); }
 .passo-a-passo .passos { margin: 12px 0 4px; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 4px 0 12px; }
+.chip { border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 6px 14px; cursor: pointer; font: inherit; }
+.chip.ativo { background: var(--ink, #22211f); color: #fff; border-color: var(--ink, #22211f); }
+.chip-sel { display: inline-flex; gap: 6px; align-items: center; font-size: .9rem; color: var(--muted); }
+.menu-exportar { position: relative; }
+.menu-exportar-lista { position: absolute; right: 0; top: calc(100% + 4px); background: #fff; border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 20px rgba(0,0,0,.12); z-index: 20; min-width: 170px; display: grid; }
+.menu-exportar-lista button { background: none; border: 0; text-align: left; padding: 10px 14px; cursor: pointer; font: inherit; }
+.menu-exportar-lista button:hover, .menu-exportar-lista button:focus-visible { background: #f3ede0; }
