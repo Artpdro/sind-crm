@@ -63,8 +63,8 @@ def resumo_por_empresa(db: Connection, ids: list[int]) -> dict[int, dict]:
     params = {f"i{n}": v for n, v in enumerate(ids)} | {"fin_hoje": hoje()}
     vinc = {r[0] for r in db.execute(text(
         f"SELECT empresa_id FROM asaas_clientes WHERE removido_no_asaas = 0 AND empresa_id IN ({marcas})"), params)}  # nosec B608
-    for r in db.execute(text(  # nosec B608
-            "SELECT c.empresa_id AS eid, "
+    for r in db.execute(text(  # nosec B608 (constantes do código + marcadores :iN; valores como parâmetros)
+            "SELECT c.empresa_id AS eid, "  # nosec B608
             f"SUM(CASE WHEN {VENCIDA} THEN 1 ELSE 0 END) AS venc_qtd, "
             f"SUM(CASE WHEN {VENCIDA} THEN c.valor_centavos ELSE 0 END) AS venc_val, "
             f"SUM(CASE WHEN {EM_ABERTO} AND c.vencimento >= :fin_hoje THEN 1 ELSE 0 END) AS av_qtd, "

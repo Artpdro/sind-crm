@@ -1,7 +1,7 @@
 # Sindnorte — Gestão de Empresas (versão local, Fases 1 a 4)
 
 Estado: **Fases 1 e 2**
-- Fase 1: login com usuário e senha, perfis (Administrador / Operador / Visualizador), auditoria, banco **SQLite local** (`backend/data/sindnorte.db`, sem servidor de banco).
+- Fase 1: login com usuário e senha, perfis (Administrador / Usuário Comum), auditoria, banco **SQLite local** (`backend/data/sindnorte.db`, sem servidor de banco).
 - Fase 2: empresas (cadastrar, editar, excluir, listar com busca/filtros/paginação), **consulta por CNPJ**, perfil completo, **histórico de interações**,
   situações/portes/tipos administráveis, **grupos de empresas** e **campos personalizados**.
 - Fase 3: **importação do Excel (.xlsx e .xls)** com validação, prévia, confirmação, modos (cadastrar novos / atualizar existentes / ambos) e empresas marcadas para revisão.
@@ -17,7 +17,7 @@ Precisa só do **Python 3.12 ou mais novo**: baixe em https://www.python.org/dow
 | Arquivo | Para que serve |
 |---|---|
 | **`INICIAR.bat`** | Liga o sistema e abre o navegador em `http://localhost:8000`. Na **primeira vez** prepara tudo sozinho (leva alguns minutos e precisa de internet) e, se o banco não tiver administrador, pede para criar um. **Para desligar, feche a janela preta.** |
-| **`USUARIOS.bat`** | Menu para **listar, criar** (Administrador, Operador ou Visualizador), **redefinir senha, desativar e reativar** usuários. Funciona com o sistema ligado ou desligado. |
+| **`USUARIOS.bat`** | Menu para **listar, criar** (Administrador ou Usuário Comum), **redefinir senha, desativar e reativar** usuários. Funciona com o sistema ligado ou desligado. |
 | **`BACKUP.bat`** | Cópia de segurança do banco em `backend\backups` (mantém as 14 mais recentes). Guarde uma cópia fora do computador. |
 
 - As telas já vão compiladas em `frontend/dist` e são entregues pelo próprio servidor. **Se alterar o código do frontend**, gere de novo com `npm run build` na pasta `frontend` (precisa de Node só nesse caso) e envie o `dist` junto.
@@ -138,7 +138,12 @@ Com a API parada, copie `backend/data/sindnorte.db` (e, se existirem, os arquivo
 - **Sem usuários de banco com privilégios diferentes.** O histórico de interações e a auditoria são protegidos por *triggers* (nenhum UPDATE/DELETE, nem pela aplicação), mas quem tem acesso ao arquivo do banco pode alterá-lo: proteja a pasta `data/` e o computador.
 - **Escritas são serializadas** (uma de cada vez). Para o uso local de poucos usuários isso não é problema.
 - `numero_base` (parte numérica do número do endereço, usada no filtro par/ímpar) é calculada pela aplicação, não pelo banco.
-- Não serve para hospedar na Vercel (o disco de lá é temporário). Para publicar, será preciso voltar ao PostgreSQL (ver `docs/postgres-producao/`).
+- Não serve para hospedar na Vercel (o disco de lá é temporário). Para publicar, use um **VPS da Hostinger** (a Hostinger só roda Python em VPS): passo a passo em `docs/IMPLANTACAO-HOSTINGER.md`.
+
+## Documentação de produção
+- `docs/IMPLANTACAO-HOSTINGER.md`: instalação no VPS (Nginx, HTTPS, serviço, backup diário).
+- `docs/BACKUP-E-RESTAURACAO.md`, `docs/DEPENDENCIAS.md`, `docs/PROMPTS-USUARIOS.md` (criar Usuário Comum e Administrador), `docs/RELATORIO-TESTES.md`, `docs/SEGURANCA.md` (perfis e permissões).
+- Modelo de variáveis: `backend/.env.production.example`.
 - **Ainda sem tela:** gerenciar campos personalizados e usuários (existem na API: `/api/campos`, `/api/users`; documentação interativa em http://localhost:8000/api/docs com a API rodando).
 - **A qualidade real da geocodificação ainda não foi medida** (o ambiente de desenvolvimento não alcança o OpenStreetMap; os testes usam um serviço simulado). Rode a amostra com `--dry-run` e confira.
 - Empresa **excluída** que reaparece na planilha pelo mesmo CNPJ é rejeitada (ainda não há tela para restaurar).

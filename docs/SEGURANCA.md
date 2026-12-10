@@ -1,6 +1,27 @@
 # Segurança — modelo de ameaças, controles e operação
 
-Sistema: gestão e mapa de empresas do Sindnorte (FastAPI + SQLite + React). Este documento diz **o que está protegido, por qual mecanismo, qual teste prova, e o que ficou de fora**. Última revisão: Fase 6 (outubro/2026).
+Sistema: gestão e mapa de empresas do Sindnorte (FastAPI + SQLite + React). Este documento diz **o que está protegido, por qual mecanismo, qual teste prova, e o que ficou de fora**. Última revisão: preparação para produção (dezembro/2026).
+
+## 0. Perfis e permissões (controle de acesso central)
+
+Só existem **dois perfis**. A regra vive em um único arquivo (`backend/app/security/permissions.py`); todo endpoint declara a permissão exigida e o servidor confere **a cada requisição, lendo o perfil no banco** (mudança de perfil, bloqueio ou exclusão valem na hora; trocar o perfil encerra as sessões da pessoa).
+
+| Capacidade | Usuário Comum (`comum`) | Administrador (`admin`) |
+|---|---|---|
+| Ver dashboard, empresas, mapa, filtros, pesquisas, financeiro, boletos e relatórios | sim | sim |
+| Exportar lista (Excel/PDF) e resumo da empresa (PDF) | sim | sim |
+| Cadastrar, editar, excluir empresas; interações e anexos; importar planilhas | **não (403)** | sim |
+| Criar, editar, cancelar boletos; sincronizar/configurar Asaas | **não (403)** | sim |
+| Ver status técnico e ignorados do Asaas | **não (403)** | sim |
+| Gerenciar usuários e perfis; redefinir senha; excluir conta | **não (403)** | sim |
+
+Garantias (todas com teste automatizado):
+- O bloqueio é **no servidor**: esconder botão na tela é só conforto; chamar a API direto também retorna 403.
+- `test_permissoes_matriz.py` **percorre todas as rotas da aplicação**: sem login → 401; Usuário Comum → 403 em toda rota que altera dados ou é só de administrador; administrador nunca recebe 403. Rota nova sem permissão declarada reprova o teste.
+- Ninguém altera o próprio perfil nem se exclui; o **último administrador ativo** não pode ser rebaixado, bloqueado ou excluído; perfil desconhecido não tem nenhum acesso.
+- Contas com histórico não são apagadas (só bloqueadas), para preservar a auditoria. Criação, mudança de perfil, bloqueio, redefinição de senha, exclusão, exportações e acessos negados ficam no registro de auditoria.
+- Senhas: Argon2id, política mínima (12+ caracteres, maiúscula, minúscula, número, símbolo), troca obrigatória após criação/redefinição por outra pessoa, bloqueio por tentativas, limite de taxa por IP.
+- Exportações (Excel/PDF): limite de taxa, auditadas; no Excel todo texto entra como texto literal (sem risco de fórmula injetada).
 
 ## 1. O que protegemos
 | Ativo | Por quê importa |
@@ -73,3 +94,12 @@ Sistema: gestão e mapa de empresas do Sindnorte (FastAPI + SQLite + React). Est
 | 2 | `vite` 8.3.x com 3 avisos "high" (`launch-editor`, só no servidor de desenvolvimento no Windows) | alta (dev) | `npm audit fix` → 0 vulnerabilidades | CI `npm audit` |
 | 3 | Sem rotina de backup | média | `scripts/backup.py` (cópia consistente com sistema ligado, verificação de integridade, retenção) | `test_backup_*` |
 | 4 | Concorrência de edição, trava do geocodificador, interações e PDFs simultâneos sem prova automatizada | baixa | testes com threads | `test_concorrencia_e_regressao` |
+
+### Achados da revisão de produção (dezembro/2026)
+| # | Achado | Gravidade | Situação |
+|---|---|---|---|
+| 5 | **Repositório público continha o banco real** (`backend/data/sindnorte.db`: empresas e 2 contas com hash de senha), além de `.venv` e `node_modules` versionados | **alta** | Nesta versão os três deixaram de ser versionados e entraram no `.gitignore`. **Continuam no histórico do git, na `main` e nas branches antigas.** Ação do dono: tornar o repositório **privado**, **trocar as senhas** das contas `arthur` e `teste2`, e (opcional) apagar o histórico. |
+| 6 | E-mail pessoal em `.env.example` | baixa | removido |
+| 7 | Perfis `operador`/`visualizador` com permissões espalhadas pelos arquivos | média | perfis unificados em `comum`/`admin` com RBAC central e teste de matriz |
+| 8 | `react-router` com avisos de segurança (partes de SSR que o sistema não usa) | baixa | `npm audit fix` |
+| 9 | Produção insegura por engano (cookie sem `Secure`, origens `*`) | média | com `APP_ENV=production` o sistema **se recusa a iniciar** nessas condições |

@@ -81,8 +81,8 @@ def anexos_das_interacoes(db: Connection, ids: list[int]) -> dict[int, list[dict
     if not ids:
         return {}
     marcadores = ", ".join(f":i{n}" for n in range(len(ids)))
-    rows = db.execute(text(
-        f"SELECT a.id, a.interacao_id, a.nome, a.mime, a.tamanho, a.created_at, u.username AS usuario "
+    rows = db.execute(text(  # nosec B608 (marcadores :iN gerados pelo código; valores como parâmetros)
+        f"SELECT a.id, a.interacao_id, a.nome, a.mime, a.tamanho, a.created_at, u.username AS usuario "  # nosec B608
         f"FROM interacao_anexos a JOIN users u ON u.id = a.usuario_id WHERE a.interacao_id IN ({marcadores}) ORDER BY a.id"),
         {f"i{n}": v for n, v in enumerate(ids)}).mappings().all()
     saida: dict[int, list[dict]] = {}

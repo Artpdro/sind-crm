@@ -116,7 +116,7 @@ def montar(db: Connection, f: Filtros, ignorar_paridade: bool = False) -> tuple[
     if f.sem_porte and f.porte_id is None:
         where.append("e.porte_id IS NULL")
     if f.asaas:
-        where.append(("EXISTS" if f.asaas == "sim" else "NOT EXISTS") + " (SELECT 1 FROM asaas_clientes ac WHERE ac.empresa_id = e.id AND ac.removido_no_asaas = 0)")
+        where.append(("EXISTS" if f.asaas == "sim" else "NOT EXISTS") + " (SELECT 1 FROM asaas_clientes ac WHERE ac.empresa_id = e.id AND ac.removido_no_asaas = 0)")  # nosec B608 (fragmentos fixos)
     if f.financeiro:
         from app.modules.asaas import situacao as fin  # import tardio: evita ciclo companies <-> asaas
         where.append(fin.condicao(f.financeiro))

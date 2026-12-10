@@ -398,7 +398,7 @@ CREATE TABLE interacao_anexos (
 CREATE INDEX interacao_anexos_interacao_idx ON interacao_anexos(interacao_id);
 INSERT INTO schema_migrations (version) VALUES (9);
 COMMIT;
-""".replace("__NOW__", NOW)
+""".replace("__NOW__", NOW)  # nosec B608 (constante do código)
 
 SCHEMA_V11_SQL = """
 -- Dois perfis apenas: admin (Administrador) e comum (Usuário Comum: só consulta e relatórios).
@@ -435,7 +435,7 @@ BEGIN UPDATE users SET updated_at = __NOW__ WHERE id = NEW.id; END;
 INSERT INTO schema_migrations (version) VALUES (11);
 COMMIT;
 PRAGMA foreign_keys=ON;
-""".replace("__NOW__", NOW)
+""".replace("__NOW__", NOW)  # nosec B608 (constante do código)
 
 SCHEMA_V10_SQL = """
 BEGIN;
@@ -563,7 +563,7 @@ CREATE TABLE asaas_falhas (
 );
 INSERT INTO schema_migrations (version) VALUES (10);
 COMMIT;
-""".replace("__NOW__", NOW)
+""".replace("__NOW__", NOW)  # nosec B608 (constante do código)
 
 MIGRACOES = [(1, SCHEMA_SQL), (2, SCHEMA_V2_SQL), (3, SCHEMA_V3_SQL), (4, SCHEMA_V4_SQL), (5, SCHEMA_V5_SQL), (6, SCHEMA_V6_SQL), (7, SCHEMA_V7_SQL),
              (8, SCHEMA_V8_SQL), (9, SCHEMA_V9_SQL), (10, SCHEMA_V10_SQL), (11, SCHEMA_V11_SQL)]

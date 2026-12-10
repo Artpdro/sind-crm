@@ -52,13 +52,13 @@ def criar(perfil: str | None = None) -> None:
     nome = _perguntar("  Nome completo (opcional): ", obrigatorio=False)
     email = _perguntar("  E-mail (opcional, usado para recuperar a senha): ", obrigatorio=False)
     if not perfil:
-        print("  Perfis: 1) Administrador (tudo, inclusive importar e cadastros)  2) Operador (cadastra e edita)  3) Visualizador (só consulta)")
+        print("  Perfis: 1) Administrador (acesso total)  2) Usuário Comum (só consulta, filtros, exportações e relatórios; não altera nada)")
         while True:
-            op = _perguntar("  Perfil [1/2/3]: ")
-            if op in ("1", "2", "3"):
+            op = _perguntar("  Perfil [1/2]: ")
+            if op in ("1", "2"):
                 perfil = PERFIS[int(op) - 1]
                 break
-            print("  Escolha 1, 2 ou 3.")
+            print("  Escolha 1 ou 2.")
     trocar = perfil != "admin" and _sim("  Exigir que o usuário troque a senha no primeiro acesso?")
     senha = _senha(u)
     try:

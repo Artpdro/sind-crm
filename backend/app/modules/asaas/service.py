@@ -509,7 +509,7 @@ def _concluir(db: Connection, cli: AsaasClient, empresa_id: int, chave: str, p: 
 
 
 def _cobranca_row(db: Connection, pid: str, empresa_id: int | None = None):
-    q = "SELECT * FROM asaas_cobrancas WHERE asaas_id = :i" + (" AND empresa_id = :e" if empresa_id is not None else "")
+    q = "SELECT * FROM asaas_cobrancas WHERE asaas_id = :i" + (" AND empresa_id = :e" if empresa_id is not None else "")  # nosec B608 (fragmentos fixos)
     row = db.execute(text(q), {"i": pid, "e": empresa_id}).mappings().first()
     if not row:
         raise AsaasErro(404, "Cobrança não encontrada.")

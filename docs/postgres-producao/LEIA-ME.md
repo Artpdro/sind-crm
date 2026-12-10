@@ -1,3 +1,5 @@
+> **Plano antigo, desatualizado.** O sistema em produção usa SQLite em VPS (ver `docs/IMPLANTACAO-HOSTINGER.md`). Este esquema não tem as tabelas do Asaas, anexos nem os perfis `admin`/`comum`.
+
 # Referência para produção (PostgreSQL + PostGIS)
 Estes arquivos (alembic.ini e migrations/) são o schema da Fase 1 **em PostgreSQL + PostGIS**.
 A versão local usa SQLite (`backend/app/schema.py`) e **não usa estes arquivos**.
