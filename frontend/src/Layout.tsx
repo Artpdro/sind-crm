@@ -29,7 +29,6 @@ export default function Layout({ children }: { children: ReactNode }) {
                 <NavLink to="/mapa" end={false} onClick={() => setOpen(false)}>Mapa</NavLink>
                 <NavLink to="/consultar" end={false} onClick={() => setOpen(false)}>Consultar</NavLink>
                 <NavLink to="/relatorios" end={false} onClick={() => setOpen(false)}>Relatórios</NavLink>
-                {podeEscrever(user) && <NavLink to="/empresas/nova" end={false} onClick={() => setOpen(false)}>Cadastrar</NavLink>}
                 {podeEscrever(user) && <NavLink to="/localizacao" end={false} onClick={() => setOpen(false)}>Localização</NavLink>}
                 {user.role === "admin" && <NavLink to="/importar" end={false} onClick={() => setOpen(false)}>Importar</NavLink>}
                 {user.role === "admin" && <NavLink to="/asaas" end={false} onClick={() => setOpen(false)}>Asaas</NavLink>}
