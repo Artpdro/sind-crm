@@ -11,6 +11,14 @@ type Falha = { operacao: string; status_http: number | null; mensagem: string; c
 const MOTIVO: Record<string, string> = { cpf: "Cliente com CPF (o sistema é de empresas)", sem_documento: "Sem CPF/CNPJ", cnpj_invalido: "CNPJ inválido",
   cnpj_duplicado_no_asaas: "CNPJ repetido em outro cliente do Asaas", excluida_localmente: "Empresa excluída aqui", sem_nome: "Sem nome", sem_id: "Sem identificador" };
 
+const TIPO: Record<string, string> = { completa: "Tudo", clientes: "Só empresas", cobrancas: "Só cobranças" };
+const ORIGEM: Record<string, string> = { manual: "Você clicou", automatica: "Automática" };
+const RESULT: Record<string, string> = { ok: "Concluída", rodando: "Em andamento", erro: "Com erro", falhou: "Com erro" };
+const AVISO: Record<string, string> = { PAYMENT_RECEIVED: "Pagamento recebido", PAYMENT_CONFIRMED: "Pagamento confirmado", PAYMENT_CREATED: "Cobrança criada",
+  PAYMENT_UPDATED: "Cobrança alterada", PAYMENT_OVERDUE: "Cobrança venceu", PAYMENT_DELETED: "Cobrança removida", PAYMENT_REFUNDED: "Pagamento estornado",
+  PAYMENT_RESTORED: "Cobrança restaurada", PAYMENT_ANTICIPATED: "Pagamento antecipado" };
+const SIT_AVISO: Record<string, string> = { processado: "Registrado", processada: "Registrado", pendente: "Aguardando", recebido: "Aguardando", erro: "Com problema", ignorado: "Ignorado" };
+
 export default function Asaas() {
   const [s, setS] = useState<Status | null>(null); const [err, setErr] = useState(""); const [msg, setMsg] = useState("");
   const [ign, setIgn] = useState<{ ignoradas: Record<string, number>; exemplos: { asaas_id: string; nome: string; motivo: string }[] } | null>(null);
@@ -27,12 +35,12 @@ export default function Asaas() {
 
   async function sincronizar(tipo: string) {
     setErr(""); setMsg("");
-    try { await api(`/api/asaas/sincronizar?tipo=${tipo}`, { method: "POST" }); setMsg("Sincronização iniciada. Esta tela atualiza sozinha."); setTimeout(() => void carregar(), 800); }
+    try { await api(`/api/asaas/sincronizar?tipo=${tipo}`, { method: "POST" }); setMsg("Atualização iniciada. Esta tela se atualiza sozinha."); setTimeout(() => void carregar(), 800); }
     catch (x) { setErr(x instanceof ApiError ? x.message : "Falha de conexão."); }
   }
   async function registrar(e: FormEvent) {
     e.preventDefault(); setErr(""); setMsg("");
-    try { const r = await api<{ atualizado: boolean }>("/api/asaas/webhook/registrar", { method: "POST", body: { url: url.trim() } }); setMsg(r.atualizado ? "Webhook atualizado no Asaas." : "Webhook cadastrado no Asaas."); }
+    try { const r = await api<{ atualizado: boolean }>("/api/asaas/webhook/registrar", { method: "POST", body: { url: url.trim() } }); setMsg(r.atualizado ? "Aviso imediato atualizado no Asaas." : "Aviso imediato ativado no Asaas."); }
     catch (x) { setErr(x instanceof ApiError ? x.message : "Falha de conexão."); }
   }
   if (!s) return err ? <p role="alert" className="error">{err}</p> : <p className="muted">Carregando…</p>;
@@ -43,56 +51,56 @@ export default function Asaas() {
     <section>
       <h1>Integração com o Asaas</h1>
       {err && <p role="alert" className="error">{err}</p>}{msg && <p role="status" className="ok-msg">{msg}</p>}
-      <ol className="passos" aria-label="Situação da integração">
-        <li><span className={"marca " + (s.configurado ? "ok" : "pendente")}>{s.configurado ? "✓" : "1"}</span><div><strong>Chave de API</strong><br />
-          <span className="muted">{s.configurado ? "Configurada no servidor." : "Falta informar ASAAS_API_KEY no arquivo .env e reiniciar o sistema."}</span></div></li>
-        <li><span className={"marca " + (s.empresas_vinculadas > 0 ? "ok" : "pendente")}>{s.empresas_vinculadas > 0 ? "✓" : "2"}</span><div><strong>Clientes importados do Asaas</strong><br />
-          <span className="muted">{s.empresas_vinculadas > 0 ? `${s.empresas_vinculadas} empresa(s) vinculada(s).` : "Clique em “Sincronizar tudo agora” abaixo."}</span></div></li>
-        <li><span className={"marca " + (s.eventos_recebidos > 0 ? "ok" : "")}>{s.eventos_recebidos > 0 ? "✓" : "3"}</span><div><strong>Pagamentos em tempo real (opcional)</strong><br />
-          <span className="muted">{s.eventos_recebidos > 0 ? "Webhook funcionando." : "Sem webhook, os pagamentos se atualizam pela conferência automática."}</span></div></li>
+      <ol className="passos" aria-label="Como está a ligação com o Asaas">
+        <li><span className={"marca " + (s.configurado ? "ok" : "pendente")}>{s.configurado ? "✓" : "1"}</span><div><strong>Ligação com o Asaas</strong><br />
+          <span className="muted">{s.configurado ? "Pronta: o sistema já consegue conversar com o Asaas." : "Ainda não liberada. Peça a quem cuida do servidor para colocar a chave de acesso do Asaas e reiniciar o sistema."}</span></div></li>
+        <li><span className={"marca " + (s.empresas_vinculadas > 0 ? "ok" : "pendente")}>{s.empresas_vinculadas > 0 ? "✓" : "2"}</span><div><strong>Empresas trazidas do Asaas</strong><br />
+          <span className="muted">{s.empresas_vinculadas > 0 ? `${s.empresas_vinculadas} empresa(s) já ligada(s) ao Asaas.` : "Clique em “Atualizar tudo agora” abaixo."}</span></div></li>
+        <li><span className={"marca " + (s.eventos_recebidos > 0 ? "ok" : "")}>{s.eventos_recebidos > 0 ? "✓" : "3"}</span><div><strong>Aviso imediato de pagamento (opcional)</strong><br />
+          <span className="muted">{s.eventos_recebidos > 0 ? "Funcionando: os pagamentos aparecem assim que acontecem." : "Não é obrigatório. Sem ele, o sistema confere os pagamentos sozinho de tempos em tempos."}</span></div></li>
       </ol>
       <div className="grid2">
-        <article className="card"><h2>Situação</h2><dl>
-          <dt>Chave de API</dt><dd>{s.configurado ? "Configurada (no servidor)" : <span className="error">Não configurada — defina ASAAS_API_KEY no .env e reinicie</span>}</dd>
-          <dt>Ambiente</dt><dd><span className="badge" style={{ background: s.ambiente === "producao" ? "#2f6b3f" : "#84662f" }}>{s.ambiente === "producao" ? "Produção" : "Sandbox (testes)"}</span></dd>
-          <dt>Empresas vinculadas</dt><dd>{s.empresas_vinculadas}</dd><dt>Cobranças na cópia local</dt><dd>{s.cobrancas}</dd>
-          <dt>Conferência automática</dt><dd>{s.sync_automatica_minutos > 0 ? `a cada ${Math.max(s.sync_automatica_minutos, 5)} min` : "desligada"}</dd></dl>
+        <article className="card"><h2>Como está agora</h2><dl>
+          <dt>Acesso ao Asaas</dt><dd>{s.configurado ? "Liberado" : <span className="error">Não liberado — peça a quem cuida do servidor para colocar a chave de acesso e reiniciar</span>}</dd>
+          <dt>Modo</dt><dd><span className="badge" style={{ background: s.ambiente === "producao" ? "#2f6b3f" : "#84662f" }}>{s.ambiente === "producao" ? "Valendo (cobranças reais)" : "Teste (não cobra de verdade)"}</span></dd>
+          <dt>Empresas ligadas ao Asaas</dt><dd>{s.empresas_vinculadas}</dd><dt>Cobranças guardadas aqui</dt><dd>{s.cobrancas}</dd>
+          <dt>Atualização automática</dt><dd>{s.sync_automatica_minutos > 0 ? `a cada ${Math.max(s.sync_automatica_minutos, 5)} minutos` : "desligada"}</dd></dl>
           <div className="row">
-            <button className="btn btn-primary" disabled={!s.configurado || s.sincronizando} onClick={() => void sincronizar("completa")}>{s.sincronizando ? "Sincronizando…" : "Sincronizar tudo agora"}</button>
-            <button className="btn btn-outline" disabled={!s.configurado || s.sincronizando} onClick={() => void sincronizar("clientes")}>Só clientes</button>
+            <button className="btn btn-primary" disabled={!s.configurado || s.sincronizando} onClick={() => void sincronizar("completa")}>{s.sincronizando ? "Atualizando…" : "Atualizar tudo agora"}</button>
+            <button className="btn btn-outline" disabled={!s.configurado || s.sincronizando} onClick={() => void sincronizar("clientes")}>Só empresas</button>
             <button className="btn btn-outline" disabled={!s.configurado || s.sincronizando} onClick={() => void sincronizar("cobrancas")}>Só cobranças</button></div></article>
-        <article className="card"><h2>Webhook (pagamentos em tempo real)</h2>
-          <p className="muted">O Asaas só consegue avisar um endereço <strong>público na internet</strong>. Se o sistema roda só neste computador, use um túnel (ex.: Cloudflare Tunnel) ou hospedagem. Sem isso, a conferência automática mantém tudo atualizado.</p>
-          <dl><dt>Token do webhook</dt><dd>{s.webhook_token_configurado ? "Configurado" : <span className="error">Defina ASAAS_WEBHOOK_TOKEN (32+ caracteres) no .env</span>}</dd>
-            <dt>Eventos recebidos</dt><dd>{s.eventos_recebidos}{s.eventos_com_erro ? <span className="error"> · {s.eventos_com_erro} com erro (serão reprocessados)</span> : ""}</dd>
-            <dt>Último evento</dt><dd>{s.ultimo_evento_em ? dataBr(s.ultimo_evento_em) : "nenhum ainda"}</dd></dl>
+        <article className="card"><h2>Aviso imediato de pagamento (opcional)</h2>
+          <p className="muted">Normalmente o sistema confere os pagamentos sozinho de tempos em tempos, e isso já basta. Se você quiser ver o pagamento <strong>no mesmo instante</strong> em que o cliente paga, o Asaas precisa conseguir mandar um aviso ao sistema, e para isso o sistema precisa estar <strong>disponível na internet</strong> (por exemplo, instalado no servidor da hospedagem). Se o sistema roda só em um computador, pode ignorar esta parte.</p>
+          <dl><dt>Senha de segurança do aviso</dt><dd>{s.webhook_token_configurado ? "Definida" : <span className="error">Ainda não definida — peça ao responsável técnico</span>}</dd>
+            <dt>Avisos recebidos</dt><dd>{s.eventos_recebidos}{s.eventos_com_erro ? <span className="error"> · {s.eventos_com_erro} com problema (o sistema tenta de novo sozinho)</span> : ""}</dd>
+            <dt>Último aviso</dt><dd>{s.ultimo_evento_em ? dataBr(s.ultimo_evento_em) : "nenhum ainda"}</dd></dl>
           <form className="form-grid" onSubmit={registrar}>
-            <label className="full">Endereço público (https) que recebe os eventos<input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://seu-endereco.com.br/api/asaas/webhook" required /></label>
-            <div className="full"><button className="btn btn-outline" disabled={!s.configurado}>Cadastrar / atualizar no Asaas</button></div></form></article>
+            <label className="full">Endereço do sistema na internet (o Asaas manda os avisos para lá)<input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://seu-endereco.com.br/api/asaas/webhook" required /></label>
+            <div className="full"><button className="btn btn-outline" disabled={!s.configurado}>Ativar aviso imediato no Asaas</button></div></form></article>
       </div>
 
-      <article className="card"><h2>Últimas sincronizações</h2>
+      <article className="card"><h2>Últimas atualizações</h2>
         {s.ultimas_sincronizacoes.length === 0 ? <p className="muted">Nenhuma ainda.</p> : (
-          <div className="table-wrap"><table><thead><tr><th>Início</th><th>Tipo</th><th>Origem</th><th>Resultado</th><th>Resumo</th></tr></thead>
+          <div className="table-wrap"><table><thead><tr><th>Quando</th><th>O que atualizou</th><th>Como começou</th><th>Resultado</th><th>O que mudou</th></tr></thead>
             <tbody>{s.ultimas_sincronizacoes.map((r) => (
-              <tr key={r.id}><td>{dataBr(r.iniciado_em)}</td><td>{r.tipo}</td><td>{r.origem}</td>
-                <td><span className="badge" style={{ background: r.situacao === "ok" ? "#2f6b3f" : r.situacao === "rodando" ? "#84662f" : "#a33b2d" }}>{r.situacao}</span>{r.erro && <small className="error"> {r.erro}</small>}</td>
-                <td><small>{r.resumo?.clientes ? `clientes: ${r.resumo.clientes.criadas} novos, ${r.resumo.clientes.atualizadas} atualizados, ${r.resumo.clientes.iguais} iguais. ` : ""}
-                  {r.resumo?.cobrancas ? `cobranças: ${r.resumo.cobrancas.criadas} novas, ${r.resumo.cobrancas.alteradas} alteradas.` : ""}</small></td></tr>))}</tbody></table></div>)}
-        {ult?.resumo?.clientes && <p className="muted">Último total no Asaas: {String(ult.resumo.clientes.total_asaas)} cliente(s).</p>}</article>
+              <tr key={r.id}><td>{dataBr(r.iniciado_em)}</td><td>{TIPO[r.tipo] ?? r.tipo}</td><td>{ORIGEM[r.origem] ?? r.origem}</td>
+                <td><span className="badge" style={{ background: r.situacao === "ok" ? "#2f6b3f" : r.situacao === "rodando" ? "#84662f" : "#a33b2d" }}>{RESULT[r.situacao] ?? r.situacao}</span>{r.erro && <small className="error"> {r.erro}</small>}</td>
+                <td><small>{r.resumo?.clientes ? `Empresas: ${r.resumo.clientes.criadas} novas, ${r.resumo.clientes.atualizadas} atualizadas, ${r.resumo.clientes.iguais} sem mudança. ` : ""}
+                  {r.resumo?.cobrancas ? `Cobranças: ${r.resumo.cobrancas.criadas} novas, ${r.resumo.cobrancas.alteradas} alteradas.` : ""}</small></td></tr>))}</tbody></table></div>)}
+        {ult?.resumo?.clientes && <p className="muted">No Asaas, o total na última atualização era de {String(ult.resumo.clientes.total_asaas)} cliente(s).</p>}</article>
 
       {nIgn > 0 && ign && (<article className="card"><h2>Clientes do Asaas que não viraram empresa ({nIgn})</h2>
         <ul>{Object.entries(ign.ignoradas).map(([k, n]) => <li key={k}>{MOTIVO[k] ?? k}: <strong>{n}</strong></li>)}</ul>
         {ign.exemplos.length > 0 && <details><summary>Ver exemplos</summary><ul>{ign.exemplos.map((x, i) => <li key={i}>{x.nome ?? x.asaas_id} — {MOTIVO[x.motivo] ?? x.motivo}</li>)}</ul></details>}</article>)}
 
-      <article className="card"><h2>Eventos do webhook (últimos 100)</h2>
-        {ev.length === 0 ? <p className="muted">Nenhum evento recebido.</p> : (
-          <div className="table-wrap"><table><thead><tr><th>Recebido</th><th>Evento</th><th>Cobrança</th><th>Situação</th></tr></thead>
-            <tbody>{ev.map((e) => (<tr key={e.id}><td>{dataBr(e.recebido_em)}</td><td>{e.evento}</td><td>{e.pagamento_id ?? "—"}</td>
-              <td>{e.situacao}{e.tentativas > 1 ? ` (${e.tentativas} tentativas)` : ""}{e.erro && <small className="error"> {e.erro}</small>}</td></tr>))}</tbody></table></div>)}</article>
+      <article className="card"><h2>Avisos de pagamento recebidos (últimos 100)</h2>
+        {ev.length === 0 ? <p className="muted">Nenhum aviso recebido ainda.</p> : (
+          <div className="table-wrap"><table><thead><tr><th>Quando</th><th>O que aconteceu</th><th>Cobrança</th><th>Situação</th></tr></thead>
+            <tbody>{ev.map((e) => (<tr key={e.id}><td>{dataBr(e.recebido_em)}</td><td>{AVISO[e.evento] ?? e.evento}</td><td>{e.pagamento_id ?? "—"}</td>
+              <td>{SIT_AVISO[e.situacao] ?? e.situacao}{e.tentativas > 1 ? ` (${e.tentativas} tentativas)` : ""}{e.erro && <small className="error"> {e.erro}</small>}</td></tr>))}</tbody></table></div>)}</article>
 
-      <article className="card"><h2>Falhas de comunicação com o Asaas</h2>
-        {falhas.length === 0 ? <p className="muted">Nenhuma falha registrada.</p> : <ul>{falhas.map((f, i) => <li key={i}>{dataBr(f.created_at)} · {f.operacao}{f.status_http ? ` · HTTP ${f.status_http}` : ""} · {f.mensagem}</li>)}</ul>}</article>
+      <article className="card"><h2>Problemas ao conversar com o Asaas</h2>
+        {falhas.length === 0 ? <p className="muted">Nenhum problema registrado.</p> : <ul>{falhas.map((f, i) => <li key={i}>{dataBr(f.created_at)} · {f.operacao}{f.status_http ? ` · código ${f.status_http}` : ""} · {f.mensagem}</li>)}</ul>}</article>
     </section>
   );
 }
