@@ -282,12 +282,12 @@ def test_chave_nunca_aparece_em_nenhuma_resposta(asaas, login, owner_engine, mon
 
 def test_permissoes_basicas(asaas, login, owner_engine, client):
     eid = _empresa(owner_engine)
-    c, h = login("vera", role="visualizador")
+    c, h = login("vera", role="comum")
     assert c.get(f"/api/asaas/empresas/{eid}/financeiro").status_code == 200
     assert c.post(f"/api/asaas/empresas/{eid}/enviar", headers=h).status_code == 403
     assert c.post("/api/asaas/sincronizar", headers=h).status_code == 403
     assert c.get("/api/asaas/falhas").status_code == 403
-    c, h = login("ana", role="operador")
+    c, h = login("ana", role="comum")
     assert c.post("/api/asaas/sincronizar", headers=h).status_code == 403  # só admin sincroniza tudo
     client.cookies.clear()
     assert client.get(f"/api/asaas/empresas/{eid}/financeiro").status_code == 401

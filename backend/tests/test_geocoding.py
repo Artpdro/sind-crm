@@ -394,7 +394,7 @@ def test_lote_via_api_so_admin_e_valida_limite(login, owner_engine, geo_falso):
     assert c.post("/api/geocodificacao/lote", json={"limite": 25}, headers=h).json()["pendente"] == 0
 
 
-@pytest.mark.parametrize("papel", ["operador", "visualizador"])
+@pytest.mark.parametrize("papel", ["comum"])
 def test_lote_proibido_para_nao_admin(login, papel, geo_falso):
     c, h = login("user", papel)
     assert c.post("/api/geocodificacao/lote", json={}, headers=h).status_code == 403
@@ -422,7 +422,7 @@ def test_lote_exige_login_e_csrf(client, login, geo_falso):
 
 def test_resumo_para_qualquer_usuario_logado(client, login, owner_engine):
     assert client.get("/api/geocodificacao/resumo").status_code == 401
-    c, h = login("viewer", "visualizador")
+    c, h = login("viewer", "comum")
     with owner_engine.begin() as db:
         emp(db, "a", latitude=-8, longitude=-34.9, geocode_status="localizado")
         emp(db, "b")
@@ -432,7 +432,7 @@ def test_resumo_para_qualquer_usuario_logado(client, login, owner_engine):
 
 
 def test_correcao_manual_valida_e_substitui_a_localizacao(login, owner_engine):
-    c, h = login("oper", "operador")
+    c, h = login("oper", "admin")
     with owner_engine.begin() as db:
         i = emp(db, latitude=-8.0, longitude=-34.9, geocode_status="revisao", geocode_desatualizada=1)
     r = c.put(f"/api/empresas/{i}/localizacao", json={"latitude": -7.9407, "longitude": -34.8728}, headers=h)
@@ -448,7 +448,7 @@ def test_correcao_manual_valida_e_substitui_a_localizacao(login, owner_engine):
                                    {"latitude": "x", "longitude": 1}, {"latitude": -8}, {"latitude": -8, "longitude": -34, "geocode_status": "localizado"},
                                    {"latitude": -8, "longitude": -34, "id": 5}, {}])
 def test_correcao_manual_rejeita_valores_ruins_e_campos_extras(login, owner_engine, corpo):
-    c, h = login("oper", "operador")
+    c, h = login("oper", "admin")
     with owner_engine.begin() as db:
         i = emp(db)
     assert c.put(f"/api/empresas/{i}/localizacao", json=corpo, headers=h).status_code == 422
@@ -457,7 +457,7 @@ def test_correcao_manual_rejeita_valores_ruins_e_campos_extras(login, owner_engi
 
 
 def test_correcao_manual_rejeita_nan_e_infinito(login, owner_engine):
-    c, h = login("oper", "operador")
+    c, h = login("oper", "admin")
     with owner_engine.begin() as db:
         i = emp(db)
     for corpo in (b'{"latitude": NaN, "longitude": -34}', b'{"latitude": -8, "longitude": Infinity}', b'{"latitude": -Infinity, "longitude": -34}'):
@@ -468,20 +468,20 @@ def test_correcao_manual_rejeita_nan_e_infinito(login, owner_engine):
 
 
 def test_correcao_manual_permissoes_e_ids(login, owner_engine):
-    c, h = login("viewer", "visualizador")
+    c, h = login("viewer", "comum")
     with owner_engine.begin() as db:
         i = emp(db)
     ok = {"latitude": -8.0, "longitude": -34.9}
     assert c.put(f"/api/empresas/{i}/localizacao", json=ok, headers=h).status_code == 403
     assert c.post(f"/api/empresas/{i}/geocodificar", headers=h).status_code == 403
-    c2, h2 = login("oper", "operador")
+    c2, h2 = login("oper", "admin")
     assert c2.put("/api/empresas/99999/localizacao", json=ok, headers=h2).status_code == 404
     assert c2.put("/api/empresas/abc/localizacao", json=ok, headers=h2).status_code == 422
     assert c2.post("/api/empresas/99999/geocodificar", headers=h2).status_code == 404
 
 
 def test_pedir_nova_geocodificacao_ignora_resposta_negativa_antiga(login, owner_engine, monkeypatch):
-    c, h = login("oper", "operador")
+    c, h = login("oper", "admin")
     with owner_engine.begin() as db:
         i = emp(db)
     with owner_engine.connect() as db:

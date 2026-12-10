@@ -96,7 +96,7 @@ def test_grupos_permissoes(login, client, make_user):
     gid = c.post("/api/grupos", json={"nome": "G"}, headers=h).json()["id"]
     e = nova(c, h, "E")
     c.post("/api/auth/logout", headers=h)
-    v, hv = login(username="vera", role="visualizador")
+    v, hv = login(username="vera", role="comum")
     assert v.get("/api/grupos").status_code == 200 and v.get(f"/api/grupos/{gid}/empresas").status_code == 200
     assert v.post("/api/grupos", json={"nome": "X"}, headers=hv).status_code == 403
     assert v.post(f"/api/grupos/{gid}/empresas", json={"empresa_ids": [e]}, headers=hv).status_code == 403

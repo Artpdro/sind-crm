@@ -11,11 +11,10 @@ from app.modules.auth.schemas import Strict
 from app.modules.geocoding import service as svc
 from app.modules.geocoding.auto import auto
 from app.modules.geocoding.client import GeocoderConfigInvalida
-from app.security import ratelimit, sessions
+from app.security import permissions, ratelimit, sessions
 
 router = APIRouter(prefix="/api", tags=["geocodificacao"])
-pode_escrever = sessions.require_role("admin", "operador")
-admin = sessions.require_role("admin")
+admin = permissions.so_admin
 
 
 class LoteIn(Strict):
@@ -46,7 +45,7 @@ def resumo(user=Depends(sessions.current_user), db: Connection = Depends(get_db)
 
 
 @router.get("/geocodificacao/diagnostico")
-def diagnostico(user=Depends(pode_escrever), db: Connection = Depends(get_db)):
+def diagnostico(user=Depends(permissions.pode_escrever), db: Connection = Depends(get_db)):
     """Por que as empresas não foram mapeadas / foram mapeadas só de forma aproximada. Também mostra o último erro do serviço externo."""
     return svc.diagnostico(db)
 
@@ -91,7 +90,7 @@ def lote(body: LoteIn, request: Request, user=Depends(admin), db: Connection = D
 
 
 @router.put("/empresas/{empresa_id}/localizacao")
-def corrigir_localizacao(empresa_id: int, body: LocalizacaoIn, request: Request, user=Depends(pode_escrever),
+def corrigir_localizacao(empresa_id: int, body: LocalizacaoIn, request: Request, user=Depends(permissions.pode_escrever),
                          db: Connection = Depends(get_db)):
     """Correção manual: vale como localização validada e substitui a anterior."""
     n = db.execute(text("UPDATE empresas SET latitude=:la, longitude=:lo, geocode_status='localizado', geocode_precisao='manual', geocode_fonte='manual', "
@@ -108,7 +107,7 @@ def corrigir_localizacao(empresa_id: int, body: LocalizacaoIn, request: Request,
 
 
 @router.post("/empresas/{empresa_id}/geocodificar")
-def solicitar_nova_geocodificacao(empresa_id: int, request: Request, user=Depends(pode_escrever), db: Connection = Depends(get_db)):
+def solicitar_nova_geocodificacao(empresa_id: int, request: Request, user=Depends(permissions.pode_escrever), db: Connection = Depends(get_db)):
     """Marca para nova geocodificação (feita no próximo lote). A localização atual é preservada até haver outra válida."""
     n = db.execute(text("UPDATE empresas SET geocode_status='pendente', geocode_erro=NULL, geocode_tentativas=0, "
                         "geocode_desatualizada = CASE WHEN latitude IS NOT NULL THEN 1 ELSE geocode_desatualizada END "

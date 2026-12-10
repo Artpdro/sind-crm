@@ -15,10 +15,10 @@ from app.modules.geocoding.auto import auto
 from app.modules.importacao import service as svc
 from app.modules.importacao.parser import ArquivoInvalido, ler_planilha
 from app.modules.receita.auto import auto_receita
-from app.security import ratelimit, sessions
+from app.security import permissions, ratelimit, sessions
 
 router = APIRouter(prefix="/api/importacoes", tags=["importacao"])
-admin = sessions.require_role("admin")  # importar altera muitos dados de uma vez: só administrador
+admin = permissions.so_admin  # importar altera muitos dados de uma vez: só administrador
 
 MIMES_XLSX = {"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", "application/vnd.ms-excel", "application/octet-stream",
               "application/x-msexcel", "application/excel", "application/x-ole-storage", ""}

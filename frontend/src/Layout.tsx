@@ -1,10 +1,10 @@
 import { useState, type ReactNode } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
-import { useAuth } from "./auth";
+import { useAuth, podeEscrever, ROTULO_PERFIL } from "./auth";
 import logo from "./assets/logo.png";
 import logoBranca from "./assets/logo-branca.png";
 
-const ROLE: Record<string, string> = { admin: "Administrador", operador: "Operador", visualizador: "Visualizador" };
+
 
 export default function Layout({ children }: { children: ReactNode }) {
   const { user, logout } = useAuth();
@@ -29,12 +29,13 @@ export default function Layout({ children }: { children: ReactNode }) {
                 <NavLink to="/mapa" end={false} onClick={() => setOpen(false)}>Mapa</NavLink>
                 <NavLink to="/consultar" end={false} onClick={() => setOpen(false)}>Consultar</NavLink>
                 <NavLink to="/relatorios" end={false} onClick={() => setOpen(false)}>Relatórios</NavLink>
-                {user.role !== "visualizador" && <NavLink to="/empresas/nova" end={false} onClick={() => setOpen(false)}>Cadastrar</NavLink>}
-                {user.role !== "visualizador" && <NavLink to="/localizacao" end={false} onClick={() => setOpen(false)}>Localização</NavLink>}
+                {podeEscrever(user) && <NavLink to="/empresas/nova" end={false} onClick={() => setOpen(false)}>Cadastrar</NavLink>}
+                {podeEscrever(user) && <NavLink to="/localizacao" end={false} onClick={() => setOpen(false)}>Localização</NavLink>}
                 {user.role === "admin" && <NavLink to="/importar" end={false} onClick={() => setOpen(false)}>Importar</NavLink>}
                 {user.role === "admin" && <NavLink to="/asaas" end={false} onClick={() => setOpen(false)}>Asaas</NavLink>}
+                {user.role === "admin" && <NavLink to="/usuarios" end={false} onClick={() => setOpen(false)}>Usuários</NavLink>}
                 {user.role === "admin" && <NavLink to="/cadastros" end={false} onClick={() => setOpen(false)}>Cadastros</NavLink>}
-                <span className="who"><strong>{user.username}</strong><br />{ROLE[user.role]}</span>
+                <span className="who"><strong>{user.username}</strong><br />{ROTULO_PERFIL[user.role]}</span>
                 <button className="btn btn-ghost" onClick={async () => { await logout(); nav("/login"); }}>Sair</button>
               </nav>
             </>

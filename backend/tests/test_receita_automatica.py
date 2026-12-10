@@ -151,13 +151,13 @@ def test_verificar_agora_pelo_perfil(login, owner_engine):
 
 
 def test_verificar_agora_exige_permissao_e_cnpj(login, client, make_user):
-    c, h = login(role="operador")
+    c, h = login(role="admin")
     sem = criar(c, h, None)
     assert c.post(f"/api/receita/empresas/{sem['id']}/verificar", headers=h).status_code == 422
     assert c.post("/api/receita/empresas/999999/verificar", headers=h).status_code == 404
     com = criar(c, h, C1)
     c.post("/api/auth/logout", headers=h)
-    c2, h2 = login(username="vera", role="visualizador")
+    c2, h2 = login(username="vera", role="comum")
     assert c2.post(f"/api/receita/empresas/{com['id']}/verificar", headers=h2).status_code == 403
 
 
@@ -174,7 +174,7 @@ def test_visualizador_consulta_mas_nao_grava(login, owner_engine):
     c, h = login()
     e = criar(c, h, C1)
     c.post("/api/auth/logout", headers=h)
-    c2, _ = login(username="vera", role="visualizador")
+    c2, _ = login(username="vera", role="comum")
     rc._instancia = Falsa({C1: ("ATIVA", "MICRO EMPRESA")})
     assert c2.get(f"/api/receita/cnpj/{C1}").status_code == 200
     assert emp(owner_engine, e["id"])["receita_status"] == "pendente"

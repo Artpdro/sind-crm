@@ -27,7 +27,7 @@ def test_admin_cria_edita_desativa_e_exclui(login, tabela):
 
 @pytest.mark.parametrize("tabela", TABELAS)
 def test_nao_admin_nao_altera_cadastros(login, tabela):
-    c, h = login("oper", "operador")
+    c, h = login("oper", "comum")
     assert c.post(f"/api/cadastros/{tabela}", json={"nome": "X"}, headers=h).status_code == 403
     assert c.patch(f"/api/cadastros/{tabela}/1", json={"nome": "X"}, headers=h).status_code == 403
     assert c.delete(f"/api/cadastros/{tabela}/1", headers=h).status_code == 403
@@ -45,7 +45,7 @@ def test_nao_admin_nao_ve_inativos_mesmo_pedindo(login):
     from app.db import get_engine
     from app.security.passwords import hash_password
     with get_engine().begin() as db:
-        db.execute(text("INSERT INTO users (username, role, password_hash) VALUES ('op2','operador',:h)"), {"h": hash_password(PASSWORD)})
+        db.execute(text("INSERT INTO users (username, role, password_hash) VALUES ('op2','comum',:h)"), {"h": hash_password(PASSWORD)})
     o = TestClient(app, base_url="http://localhost:5173")
     r = o.post("/api/auth/login", json={"username": "op2", "password": PASSWORD}, headers=ORIGIN)
     assert "Pendente" not in {x["nome"] for x in o.get("/api/cadastros/situacoes?todas=true").json()}
@@ -100,7 +100,7 @@ def test_cadastro_gera_auditoria(login, owner_engine):
 
 # ───────── Campos personalizados (admin) ─────────
 def test_campos_so_admin_mexe(login):
-    c, h = login("oper", "operador")
+    c, h = login("oper", "comum")
     corpo = {"chave": "teste_x", "rotulo": "Teste", "tipo": "texto"}
     assert c.post("/api/campos", json=corpo, headers=h).status_code == 403
     assert c.patch("/api/campos/1", json={"rotulo": "x"}, headers=h).status_code == 403

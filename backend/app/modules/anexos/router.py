@@ -18,11 +18,10 @@ from app import timeutil
 from app.config import get_settings
 from app.db import get_db
 from app.modules.audit import service as audit
-from app.security import ratelimit, sessions
+from app.security import permissions, ratelimit, sessions
 
 router = APIRouter(prefix="/api/empresas", tags=["anexos"])
-pode_escrever = sessions.require_role("admin", "operador")
-so_admin = sessions.require_role("admin")
+so_admin = permissions.so_admin
 
 MAX_POR_INTERACAO = 20
 # Imagens que o navegador mostra direto (prévia na tela). HEIC (iPhone) é aceito, mas só para baixar.
@@ -96,7 +95,7 @@ def anexos_das_interacoes(db: Connection, ids: list[int]) -> dict[int, list[dict
 
 @router.post("/{empresa_id}/interacoes/{interacao_id}/anexos", status_code=201)
 def enviar_anexo(empresa_id: int, interacao_id: int, request: Request, arquivo: UploadFile = File(...),
-                 user=Depends(pode_escrever), db: Connection = Depends(get_db)):
+                 user=Depends(permissions.pode_escrever), db: Connection = Depends(get_db)):
     s = get_settings()
     _interacao(db, empresa_id, interacao_id)
     if not ratelimit.allow(db, "anexo_upload", str(user.user_id), 120, 3600):

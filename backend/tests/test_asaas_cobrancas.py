@@ -143,7 +143,8 @@ def test_erro_do_asaas_volta_com_a_mensagem_dele(asaas, login, owner_engine):
     asaas.clientes.pop(cli["id"])  # cliente sumiu no Asaas
     r, _ = _nova(c, h, eid)
     assert r.status_code == 422 and "Cliente inválido" in r.json()["detail"]
-    assert owner_engine.connect().execute(text("SELECT situacao FROM asaas_criacoes")).scalar_one() == "falhou"
+    with owner_engine.connect() as cn:
+        assert cn.execute(text("SELECT situacao FROM asaas_criacoes")).scalar_one() == "falhou"
 
 
 def test_parcelado_gera_parcelas_e_carne(asaas, login, owner_engine):
@@ -230,11 +231,11 @@ def test_atualizar_status_consulta_o_asaas(asaas, login, owner_engine):
 def test_permissoes_de_cobranca(asaas, login, owner_engine, client):
     c, h, eid, cli = _setup(asaas, login, owner_engine)
     pid = _nova(c, h, eid)[0].json()["cobranca"]["asaas_id"]
-    c2, h2 = login("vera", role="visualizador")
+    c2, h2 = login("vera", role="comum")
     assert _nova(c2, h2, eid)[0].status_code == 403
     assert c2.get(f"/api/asaas/empresas/{eid}/cobrancas/{pid}/linha-digitavel").status_code == 200
-    c3, h3 = login("ana", role="operador")
-    assert _nova(c3, h3, eid)[0].status_code == 201  # operador gera
+    c3, h3 = login("ana", role="comum")
+    assert _nova(c3, h3, eid)[0].status_code == 403  # usuário comum não gera boleto
     assert c3.delete(f"/api/asaas/empresas/{eid}/cobrancas/{pid}", headers=h3).status_code == 403  # só admin cancela
     sem_csrf = {k: v for k, v in h3.items() if k != "X-CSRF-Token"}
     assert c3.post(f"/api/asaas/empresas/{eid}/cobrancas/{pid}/atualizar", headers=sem_csrf).status_code == 403
@@ -265,7 +266,8 @@ def test_webhook_exige_token_correto(asaas, login, owner_engine, monkeypatch, cl
     assert _wh(client, ev, "errado").status_code == 401
     assert _wh(client, ev, None).status_code == 401
     assert _wh(client, ev, TOKEN[:-1]).status_code == 401
-    assert owner_engine.connect().execute(text("SELECT count(*) FROM asaas_eventos")).scalar_one() == 0
+    with owner_engine.connect() as cn:
+        assert cn.execute(text("SELECT count(*) FROM asaas_eventos")).scalar_one() == 0
     assert _wh(client, ev).status_code == 200
 
 
@@ -349,7 +351,8 @@ def test_evento_de_cliente_cpf_e_ignorado_sem_erro(asaas, login, owner_engine, m
     pessoa = asaas.add_cliente("Pessoa", "12345678909")
     p = asaas.add_cobranca(pessoa["id"])
     assert _wh(client, asaas.evento("PAYMENT_CREATED", p["id"])).json()["situacao"] == "ignorado"
-    assert owner_engine.connect().execute(text("SELECT count(*) FROM asaas_cobrancas")).scalar_one() == 0
+    with owner_engine.connect() as cn:
+        assert cn.execute(text("SELECT count(*) FROM asaas_cobrancas")).scalar_one() == 0
 
 
 def test_evento_que_falha_fica_salvo_e_e_reprocessado(asaas, login, owner_engine, monkeypatch, client):
@@ -439,5 +442,5 @@ def test_painel_geral_para_a_tela_inicial(asaas, login, owner_engine):
     assert p["totais"]["pendente"] == {"valor_centavos": 10000, "quantidade": 1}
     assert p["totais"]["vencida"]["valor_centavos"] == 25000 and p["totais"]["paga"]["valor_centavos"] == 4000
     assert p["maiores_vencidos"][0]["id"] == eid and p["maiores_vencidos"][0]["valor_centavos"] == 25000
-    c2, _ = login("vera", role="visualizador")
+    c2, _ = login("vera", role="comum")
     assert c2.get("/api/asaas/painel").status_code == 200

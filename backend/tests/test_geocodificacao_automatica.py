@@ -40,7 +40,7 @@ def nova(c, h, **kw):
 
 # ───────── empresa nova cadastrada ─────────
 def test_empresa_nova_cadastrada_e_mapeada_sozinha(login, owner_engine):
-    c, h = login("oper", "operador")
+    c, h = login("oper", "admin")
     geo = FakeGeo(lambda q: [item(lat=-7.9407, lon=-34.8728)])
     auto.iniciar(lambda: geo, intervalo=0.05)
     r = nova(c, h)
@@ -54,14 +54,14 @@ def test_empresa_nova_cadastrada_e_mapeada_sozinha(login, owner_engine):
 
 
 def test_varias_empresas_novas_em_sequencia_todas_mapeadas(login, owner_engine):
-    c, h = login("oper", "operador")
+    c, h = login("oper", "admin")
     auto.iniciar(lambda: FakeGeo(), intervalo=0.05)
     ids = [nova(c, h, rua=f"Rua {n}").json()["id"] for n in range(15)]
     assert esperar(lambda: all(status(owner_engine, i) == "localizado" for i in ids))
 
 
 def test_empresa_sem_endereco_nao_trava_a_fila_e_vai_para_conferencia(login, owner_engine):
-    c, h = login("oper", "operador")
+    c, h = login("oper", "admin")
     geo = FakeGeo()
     auto.iniciar(lambda: geo, intervalo=0.05)
     sem = c.post("/api/empresas", headers=h, json={"nome": "SEM ENDERECO"}).json()["id"]
@@ -72,7 +72,7 @@ def test_empresa_sem_endereco_nao_trava_a_fila_e_vai_para_conferencia(login, own
 
 
 def test_endereco_alterado_e_remapeado_sozinho_preservando_o_antigo_ate_la(login, owner_engine):
-    c, h = login("oper", "operador")
+    c, h = login("oper", "admin")
     auto.iniciar(lambda: FakeGeo(lambda q: [item(lat=-7.50, lon=-34.80)]), intervalo=0.05)
     e = nova(c, h).json()
     assert esperar(lambda: status(owner_engine, e["id"]) == "localizado")
@@ -87,7 +87,7 @@ def test_endereco_alterado_e_remapeado_sozinho_preservando_o_antigo_ate_la(login
 
 
 def test_editar_sem_mudar_endereco_nao_gera_nova_consulta(login, owner_engine):
-    c, h = login("oper", "operador")
+    c, h = login("oper", "admin")
     geo = FakeGeo()
     auto.iniciar(lambda: geo, intervalo=0.05)
     e = nova(c, h).json()
@@ -131,7 +131,7 @@ def test_importacao_que_altera_endereco_volta_para_a_fila(login, owner_engine):
 
 # ───────── robustez ─────────
 def test_servico_fora_do_ar_nao_perde_nada_recua_e_depois_recupera(login, owner_engine):
-    c, h = login("oper", "operador")
+    c, h = login("oper", "admin")
     caiu = {"sim": True}
     geo = FakeGeo(lambda q: GeocoderIndisponivel("x") if caiu["sim"] else [item()])
     a = Automatico()
@@ -179,7 +179,7 @@ def test_lote_manual_e_script_terminam_mesmo_com_empresa_nao_encontrada_com_coor
 
 
 def test_automatico_respeita_a_trava_de_outro_geocodificador(login, owner_engine):
-    c, h = login("oper", "operador")
+    c, h = login("oper", "admin")
     nova(c, h)
     geo = FakeGeo()
     a = Automatico()
@@ -192,7 +192,7 @@ def test_automatico_respeita_a_trava_de_outro_geocodificador(login, owner_engine
 
 
 def test_erro_inesperado_nao_derruba_a_thread(login, owner_engine, monkeypatch):
-    c, h = login("oper", "operador")
+    c, h = login("oper", "admin")
     chamadas = {"n": 0}
     orig = svc.processar_lote
 
@@ -241,7 +241,7 @@ def test_ligado_por_configuracao_inicia_com_a_aplicacao_e_para_ao_encerrar(monke
 
 
 def test_resumo_informa_se_a_automatica_esta_ativa_e_a_estimativa(login, owner_engine):
-    c, h = login("viewer", "visualizador")
+    c, h = login("viewer", "comum")
     with owner_engine.begin() as db:
         for n in range(100):
             emp(db, f"E{n}")

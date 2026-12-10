@@ -9,7 +9,7 @@ from app.modules.companies import normalizers as nz
 from app.modules.companies import service as csvc
 from app.modules.receita import service as rsvc
 from app.modules.receita.client import CnpjNaoEncontrado, ReceitaIndisponivel, get_consulta
-from app.security import ratelimit, sessions
+from app.security import permissions, ratelimit, sessions
 
 router = APIRouter(prefix="/api/receita", tags=["receita"])
 
@@ -33,7 +33,7 @@ def situacao_cadastral(cnpj: str, atualizar: bool = Query(False), user=Depends(s
         raise HTTPException(status_code=429, detail="Muitas consultas à Receita. Aguarde um minuto.")
     db.commit()  # libera o banco antes da chamada externa (pode levar alguns segundos)
     row = None  # empresa cadastrada: a consulta atualiza a situação/porte gravados nela (só quem pode editar)
-    if user.role in ("admin", "operador"):
+    if permissions.tem(user.role, permissions.Perm.ESCREVER):
         row = db.execute(text("SELECT id FROM empresas WHERE cnpj = :c AND deleted_at IS NULL"), {"c": normalizado}).first()
     try:
         s = get_consulta().consultar(normalizado, usar_cache=not atualizar)
@@ -52,7 +52,7 @@ def situacao_cadastral(cnpj: str, atualizar: bool = Query(False), user=Depends(s
 
 
 @router.post("/empresas/{empresa_id}/verificar")
-def verificar_empresa(empresa_id: int, request: Request, user=Depends(sessions.require_role("admin", "operador")),
+def verificar_empresa(empresa_id: int, request: Request, user=Depends(permissions.pode_escrever),
                       db: Connection = Depends(get_db)):
     """Botão "Verificar agora" do perfil: consulta na hora (sem cache) e grava situação e porte."""
     if not get_settings().receita_consulta:

@@ -60,7 +60,7 @@ def client():
 
 @pytest.fixture
 def make_user():
-    def _make(username="ana", role="operador", password=PASSWORD, email=None, must_change=False, active=True):
+    def _make(username="ana", role="admin", password=PASSWORD, email=None, must_change=False, active=True):
         with get_engine().begin() as c:
             return c.execute(
                 text("INSERT INTO users (username, email, role, password_hash, must_change_password, is_active) "
@@ -73,7 +73,7 @@ def make_user():
 @pytest.fixture
 def login(client, make_user):
     """Cria usuário e autentica. Retorna (client, csrf_headers)."""
-    def _login(username="ana", role="operador", **kw):
+    def _login(username="ana", role="admin", **kw):
         make_user(username=username, role=role, **kw)
         r = client.post("/api/auth/login", json={"username": username, "password": PASSWORD}, headers=ORIGIN)
         assert r.status_code == 200, r.text

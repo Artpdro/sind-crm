@@ -112,7 +112,7 @@ def test_bairro_so_vale_como_ultimo_recurso():
 
 # ───────── processamento com o novo motor ─────────
 def test_localizado_pela_rua_grava_observacao_e_aparece_como_aproximado_no_mapa(login, owner_engine):
-    c, h = login("oper", "operador")
+    c, h = login("oper", "admin")
     with owner_engine.begin() as db:
         i = emp(db, numero="S/N", numero_base=None)
     with owner_engine.connect() as db:
@@ -125,7 +125,7 @@ def test_localizado_pela_rua_grava_observacao_e_aparece_como_aproximado_no_mapa(
 
 
 def test_endereco_exato_nao_e_aproximado(login, owner_engine):
-    c, h = login("oper", "operador")
+    c, h = login("oper", "admin")
     with owner_engine.begin() as db:
         emp(db)
     with owner_engine.connect() as db:
@@ -179,7 +179,7 @@ def test_estado_do_servico_registra_o_ultimo_erro_e_o_ultimo_sucesso(owner_engin
 
 # ───────── API: diagnóstico, teste, reprocessar ─────────
 def test_diagnostico_mostra_causas_e_exemplos(login, owner_engine):
-    c, h = login("oper", "operador")
+    c, h = login("oper", "admin")
     with owner_engine.begin() as db:
         emp(db, "ok", latitude=-8, longitude=-34.9, geocode_status="localizado", geocode_precisao="endereco")
         emp(db, "aprox", latitude=-8, longitude=-34.9, geocode_status="localizado", geocode_precisao="rua", geocode_erro="Aproximada pela rua")
@@ -194,7 +194,7 @@ def test_diagnostico_mostra_causas_e_exemplos(login, owner_engine):
 
 def test_diagnostico_exige_papel_e_login(client, login):
     assert client.get("/api/geocodificacao/diagnostico").status_code == 401
-    c, h = login("viewer", "visualizador")
+    c, h = login("viewer", "comum")
     assert c.get("/api/geocodificacao/diagnostico").status_code == 403
 
 
@@ -215,7 +215,7 @@ def test_testar_conexao_ok_e_falha_com_mensagem_segura(login, monkeypatch):
 
 def test_testar_conexao_so_admin_e_com_limite(login, monkeypatch):
     monkeypatch.setattr(svc, "criar_geocoder", lambda: FakeGeo())
-    c, h = login("oper", "operador")
+    c, h = login("oper", "comum")
     assert c.post("/api/geocodificacao/testar", headers=h).status_code == 403
     a, ha = login("adm", "admin")
     codes = [a.post("/api/geocodificacao/testar", headers=ha).status_code for _ in range(22)]
@@ -249,7 +249,7 @@ def test_reprocessar_escopos_preserva_coordenadas_e_correcoes_manuais(login, own
 
 
 def test_reprocessar_validacoes_e_permissoes(login):
-    c, h = login("oper", "operador")
+    c, h = login("oper", "comum")
     assert c.post("/api/geocodificacao/reprocessar", json={"escopo": "revisao"}, headers=h).status_code == 403
     a, ha = login("adm", "admin")
     for corpo in [{"escopo": "tudo"}, {}, {"escopo": "revisao", "extra": 1}, {"escopo": "1; DROP TABLE empresas"}]:
@@ -285,7 +285,7 @@ def test_migracao_v4_preserva_precisao_e_aceita_bairro(tmp_path):
     with e.begin() as c:
         assert c.execute(text("SELECT nome, geocode_precisao, latitude FROM empresas ORDER BY id")).all() == [("A", "rua", -8.0), ("B", "manual", None)]
         c.execute(text("INSERT INTO empresas (nome, geocode_precisao) VALUES ('C', 'bairro')"))
-        assert c.execute(text("SELECT version FROM schema_migrations ORDER BY version")).scalars().all() == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+        assert c.execute(text("SELECT version FROM schema_migrations ORDER BY version")).scalars().all() == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
     with pytest.raises(IntegrityError):
         with e.begin() as c:
             c.execute(text("INSERT INTO empresas (nome, geocode_precisao) VALUES ('D', 'inventado')"))

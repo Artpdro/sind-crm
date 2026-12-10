@@ -13,10 +13,9 @@ from app.modules.cadastros.router import _duplicado, _nome
 from app.modules.companies import service as csvc
 from app.modules.companies.filters import ESC, Filtros, _contem, filtros_query, montar
 from app.modules.companies import normalizers as nz
-from app.security import sessions
+from app.security import permissions, sessions
 
 router = APIRouter(prefix="/api/grupos", tags=["grupos"])
-pode_escrever = sessions.require_role("admin", "operador")
 MAX_LOTE = 1000
 
 
@@ -47,7 +46,7 @@ def listar(user=Depends(sessions.current_user), db: Connection = Depends(get_db)
 
 
 @router.post("", status_code=201)
-def criar(body: GrupoIn, request: Request, user=Depends(pode_escrever), db: Connection = Depends(get_db)):
+def criar(body: GrupoIn, request: Request, user=Depends(permissions.pode_escrever), db: Connection = Depends(get_db)):
     if _duplicado(db, "categorias", body.nome):
         raise HTTPException(status_code=409, detail="Já existe um grupo com este nome.")
     try:
@@ -62,7 +61,7 @@ def criar(body: GrupoIn, request: Request, user=Depends(pode_escrever), db: Conn
 
 
 @router.patch("/{gid}")
-def renomear(gid: int, body: GrupoIn, request: Request, user=Depends(pode_escrever), db: Connection = Depends(get_db)):
+def renomear(gid: int, body: GrupoIn, request: Request, user=Depends(permissions.pode_escrever), db: Connection = Depends(get_db)):
     antigo = _grupo(db, gid)["nome"]
     if _duplicado(db, "categorias", body.nome, gid):
         raise HTTPException(status_code=409, detail="Já existe um grupo com este nome.")
@@ -74,7 +73,7 @@ def renomear(gid: int, body: GrupoIn, request: Request, user=Depends(pode_escrev
 
 
 @router.delete("/{gid}")
-def apagar(gid: int, request: Request, user=Depends(pode_escrever), db: Connection = Depends(get_db)):
+def apagar(gid: int, request: Request, user=Depends(permissions.pode_escrever), db: Connection = Depends(get_db)):
     g = _grupo(db, gid)
     n = db.execute(text("DELETE FROM empresa_categorias WHERE categoria_id = :i"), {"i": gid}).rowcount
     db.execute(text("DELETE FROM categorias WHERE id = :i"), {"i": gid})
@@ -122,7 +121,7 @@ def _tocar(db: Connection, ids: list[int], uid: int) -> None:
 
 
 @router.post("/{gid}/empresas")
-def incluir(gid: int, body: EmpresasIn, request: Request, user=Depends(pode_escrever), db: Connection = Depends(get_db)):
+def incluir(gid: int, body: EmpresasIn, request: Request, user=Depends(permissions.pode_escrever), db: Connection = Depends(get_db)):
     _grupo(db, gid)
     ids = _ids_validos(db, body.empresa_ids)
     novos = [i for i in ids if db.execute(text("INSERT OR IGNORE INTO empresa_categorias (empresa_id, categoria_id) VALUES (:e, :g)"),
@@ -135,7 +134,7 @@ def incluir(gid: int, body: EmpresasIn, request: Request, user=Depends(pode_escr
 
 
 @router.post("/{gid}/remover")
-def retirar(gid: int, body: EmpresasIn, request: Request, user=Depends(pode_escrever), db: Connection = Depends(get_db)):
+def retirar(gid: int, body: EmpresasIn, request: Request, user=Depends(permissions.pode_escrever), db: Connection = Depends(get_db)):
     _grupo(db, gid)
     tirados = [i for i in dict.fromkeys(body.empresa_ids)
                if db.execute(text("DELETE FROM empresa_categorias WHERE empresa_id = :e AND categoria_id = :g"), {"e": i, "g": gid}).rowcount]
@@ -147,7 +146,7 @@ def retirar(gid: int, body: EmpresasIn, request: Request, user=Depends(pode_escr
 
 
 @router.post("/{gid}/incluir-busca")
-def incluir_busca(gid: int, request: Request, f: Filtros = Depends(filtros_query), user=Depends(pode_escrever), db: Connection = Depends(get_db)):
+def incluir_busca(gid: int, request: Request, f: Filtros = Depends(filtros_query), user=Depends(permissions.pode_escrever), db: Connection = Depends(get_db)):
     """Inclui no grupo TODAS as empresas de uma busca (mesmos filtros da aba Empresas), até 5.000 por vez."""
     _grupo(db, gid)
     if not any(v not in (None, "", [], "todos", False) for v in vars(f).values()):

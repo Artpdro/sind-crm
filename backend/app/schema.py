@@ -400,6 +400,43 @@ INSERT INTO schema_migrations (version) VALUES (9);
 COMMIT;
 """.replace("__NOW__", NOW)
 
+SCHEMA_V11_SQL = """
+-- Dois perfis apenas: admin (Administrador) e comum (Usuário Comum: só consulta e relatórios).
+-- 'operador' e 'visualizador' viram 'comum'. Reconstrução da tabela (12 passos do SQLite) com chaves
+-- estrangeiras desligadas, para o DROP não apagar sessões em cascata. O backup pré-migração é automático.
+PRAGMA foreign_keys=OFF;
+BEGIN;
+CREATE TABLE users_novo (
+    id                    INTEGER PRIMARY KEY AUTOINCREMENT,
+    username              TEXT NOT NULL UNIQUE COLLATE NOCASE
+                          CHECK (length(username) BETWEEN 3 AND 50 AND username NOT GLOB '*[^A-Za-z0-9._-]*'),
+    email                 TEXT UNIQUE COLLATE NOCASE CHECK (email IS NULL OR length(email) <= 320),
+    full_name             TEXT,
+    password_hash         TEXT NOT NULL,
+    role                  TEXT NOT NULL CHECK (role IN ('admin','comum')),
+    is_active             INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0,1)),
+    must_change_password  INTEGER NOT NULL DEFAULT 0 CHECK (must_change_password IN (0,1)),
+    failed_attempts       INTEGER NOT NULL DEFAULT 0,
+    locked_until          TEXT,
+    last_login_at         TEXT,
+    created_at            TEXT NOT NULL DEFAULT (__NOW__),
+    updated_at            TEXT NOT NULL DEFAULT (__NOW__)
+);
+INSERT INTO users_novo (id, username, email, full_name, password_hash, role, is_active, must_change_password,
+                        failed_attempts, locked_until, last_login_at, created_at, updated_at)
+SELECT id, username, email, full_name, password_hash,
+       CASE WHEN role = 'admin' THEN 'admin' ELSE 'comum' END,
+       is_active, must_change_password, failed_attempts, locked_until, last_login_at, created_at, updated_at
+FROM users;
+DROP TABLE users;
+ALTER TABLE users_novo RENAME TO users;
+CREATE TRIGGER users_updated AFTER UPDATE ON users
+BEGIN UPDATE users SET updated_at = __NOW__ WHERE id = NEW.id; END;
+INSERT INTO schema_migrations (version) VALUES (11);
+COMMIT;
+PRAGMA foreign_keys=ON;
+""".replace("__NOW__", NOW)
+
 SCHEMA_V10_SQL = """
 BEGIN;
 -- Integração com o Asaas (API v3). O Asaas é a fonte dos dados cadastrais e financeiros; estas tabelas são uma
@@ -529,7 +566,7 @@ COMMIT;
 """.replace("__NOW__", NOW)
 
 MIGRACOES = [(1, SCHEMA_SQL), (2, SCHEMA_V2_SQL), (3, SCHEMA_V3_SQL), (4, SCHEMA_V4_SQL), (5, SCHEMA_V5_SQL), (6, SCHEMA_V6_SQL), (7, SCHEMA_V7_SQL),
-             (8, SCHEMA_V8_SQL), (9, SCHEMA_V9_SQL), (10, SCHEMA_V10_SQL)]
+             (8, SCHEMA_V8_SQL), (9, SCHEMA_V9_SQL), (10, SCHEMA_V10_SQL), (11, SCHEMA_V11_SQL)]
 
 
 def _backup_antes_de_migrar(drv, engine: Engine, primeira: int) -> None:

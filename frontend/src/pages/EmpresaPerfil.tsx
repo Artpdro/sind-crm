@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api, apiUpload, ApiError } from "../api";
-import { useAuth } from "../auth";
+import { useAuth, podeEscrever } from "../auth";
 import Financeiro from "../components/Financeiro";
 import ReceitaBadge, { portePorExtenso } from "../components/ReceitaBadge";
 import { GEO_STATUS, PRECISAO, TIPOS_INTERACAO, fmtCnpj, fmtData, type Anexo, type Empresa, type Interacao, type Opcao } from "../types";
@@ -14,7 +14,7 @@ export default function EmpresaPerfil() {
   const [e, setE] = useState<Empresa | null>(null); const [hist, setHist] = useState<Interacao[]>([]); const [err, setErr] = useState("");
   const [sits, setSits] = useState<Opcao[]>([]);
   const [tipo, setTipo] = useState("visita"); const [desc, setDesc] = useState(""); const [obs, setObs] = useState(""); const [sit, setSit] = useState("");
-  const escreve = user?.role !== "visualizador"; const admin = user?.role === "admin";
+  const escreve = podeEscrever(user); const admin = user?.role === "admin";
   const [arqs, setArqs] = useState<File[]>([]); const [inputKey, setInputKey] = useState(0);
   const ACEITA = "image/*,.heic,.heif,.pdf,.docx,.xlsx";
 

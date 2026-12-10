@@ -47,7 +47,7 @@ def test_exporta_consulta_com_receita_e_cadastro(login):
 
 def test_exporta_mesmo_sem_cadastro_e_sem_receita(login, owner_engine):
     usar(servidor({}))  # nenhum serviço responde
-    c, _ = login(role="visualizador", username="vis")
+    c, _ = login(role="comum", username="vis")
     r = c.get("/api/relatorios/consulta.pdf?cnpj=11.222.333/0001-81")
     assert r.status_code == 200 and r.content.startswith(b"%PDF")
     with owner_engine.begin() as db:

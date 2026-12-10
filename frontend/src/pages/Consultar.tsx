@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { api, ApiError, baixar } from "../api";
-import { useAuth } from "../auth";
+import { useAuth, podeEscrever } from "../auth";
 import { endereco, fmtCnpj, type Empresa, type SituacaoReceita } from "../types";
 
 const CLASSE: Record<SituacaoReceita["classificacao"], { rotulo: string; css: string; explica: string }> = {
@@ -118,7 +118,7 @@ export default function Consultar() {
 
       {naoCadastrada && pesquisado && (
         <div className="card"><h2>Não cadastrada no sistema</h2><p className="muted">Nenhuma empresa cadastrada com o CNPJ {fmtCnpj(pesquisado)}.</p>
-          {user?.role !== "visualizador" && <Link className="btn btn-primary" to={novaUrl}>Cadastrar nova empresa</Link>}</div>)}
+          {podeEscrever(user) && <Link className="btn btn-primary" to={novaUrl}>Cadastrar nova empresa</Link>}</div>)}
       {emp && (
         <div className="card"><h2>Cadastro no sistema: {emp.nome}</h2>
           <p>{emp.nome_fantasia ?? ""}<br /><strong>CNPJ:</strong> {fmtCnpj(emp.cnpj)}<br /><strong>Endereço:</strong> {endereco(emp)}<br />

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api";
-import { useAuth } from "../auth";
+import { useAuth, podeEscrever } from "../auth";
 import { TIPOS_INTERACAO } from "../types";
 import { brl, dataBr as dataIso, GRUPO_COR } from "../lib-financeiro";
 
@@ -56,7 +56,7 @@ function FinanceiroAsaas({ admin }: { admin: boolean }) {
 
 export default function Home() {
   const { user } = useAuth();
-  const escreve = user?.role !== "visualizador";
+  const escreve = podeEscrever(user);
   const [p, setP] = useState<Painel | null>(null); const [err, setErr] = useState("");
   useEffect(() => { api<Painel>("/api/dashboard").then(setP).catch((e) => setErr(e.message)); }, []);
   return (

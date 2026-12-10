@@ -60,23 +60,23 @@ def test_sem_telas_compiladas_avisa(client, tmp_path):
 
 
 def test_cli_cria_usuario_com_perfil_e_login(client, owner_engine):
-    admin.criar_usuario("maria.op", "Outra-Senha-456", "operador", "maria@ex.com", "Maria", trocar_senha=False)
+    admin.criar_usuario("maria.op", "Outra-Senha-456", "admin", "maria@ex.com", "Maria", trocar_senha=False)
     r = client.post("/api/auth/login", json={"username": "maria.op", "password": "Outra-Senha-456"})
-    assert r.status_code == 200 and r.json()["user"]["role"] == "operador"
+    assert r.status_code == 200 and r.json()["user"]["role"] == "admin"
     with owner_engine.begin() as db:
         assert db.execute(text("SELECT count(*) FROM audit_log WHERE action = 'usuario_criado_via_cli'")).scalar_one() == 1
 
 
 def test_cli_exige_troca_de_senha_por_padrao(owner_engine):
-    admin.criar_usuario("vis.um", "Senha-Forte-789", "visualizador")
+    admin.criar_usuario("vis.um", "Senha-Forte-789", "comum")
     with owner_engine.begin() as db:
         assert db.execute(text("SELECT must_change_password FROM users WHERE username = 'vis.um'")).scalar_one() == 1
 
 
 @pytest.mark.parametrize("args,erro", [
-    (("ab", "Senha-Forte-123", "operador"), "Nome de usuário inválido"),
-    (("joão", "Senha-Forte-123", "operador"), "Nome de usuário inválido"),
-    (("pedro", "curta", "operador"), "senha"),
+    (("ab", "Senha-Forte-123", "admin"), "Nome de usuário inválido"),
+    (("joão", "Senha-Forte-123", "admin"), "Nome de usuário inválido"),
+    (("pedro", "curta", "admin"), "senha"),
     (("pedro", "Senha-Forte-123", "chefe"), "Perfil inválido"),
 ])
 def test_cli_valida_entradas(args, erro):
@@ -85,18 +85,18 @@ def test_cli_valida_entradas(args, erro):
 
 
 def test_cli_nao_duplica_usuario_nem_email():
-    admin.criar_usuario("ana", "Senha-Forte-123", "operador", "ana@ex.com")
+    admin.criar_usuario("ana", "Senha-Forte-123", "admin", "ana@ex.com")
     with pytest.raises(admin.ErroUsuario, match="Já existe"):
-        admin.criar_usuario("ANA", "Senha-Forte-123", "operador")
+        admin.criar_usuario("ANA", "Senha-Forte-123", "admin")
     with pytest.raises(admin.ErroUsuario, match="e-mail"):
-        admin.criar_usuario("ana2", "Senha-Forte-123", "operador", "ANA@ex.com")
+        admin.criar_usuario("ana2", "Senha-Forte-123", "admin", "ANA@ex.com")
 
 
 def test_cli_nao_desativa_unico_admin_e_desativar_bloqueia_login(client):
     admin.criar_usuario("chefe", "Senha-Forte-123", "admin", trocar_senha=False)
     with pytest.raises(admin.ErroUsuario, match="único administrador"):
         admin.ativar("chefe", False)
-    admin.criar_usuario("op1", "Senha-Forte-123", "operador", trocar_senha=False)
+    admin.criar_usuario("op1", "Senha-Forte-123", "admin", trocar_senha=False)
     admin.ativar("op1", False)
     assert client.post("/api/auth/login", json={"username": "op1", "password": "Senha-Forte-123"}).status_code == 401
     admin.ativar("op1", True)
@@ -104,7 +104,7 @@ def test_cli_nao_desativa_unico_admin_e_desativar_bloqueia_login(client):
 
 
 def test_cli_redefinir_senha(client):
-    admin.criar_usuario("op2", "Senha-Forte-123", "operador", trocar_senha=False)
+    admin.criar_usuario("op2", "Senha-Forte-123", "admin", trocar_senha=False)
     admin.redefinir_senha("op2", "Nova-Senha-999")
     assert client.post("/api/auth/login", json={"username": "op2", "password": "Nova-Senha-999"}).json()["user"]["must_change_password"]
     with pytest.raises(admin.ErroUsuario, match="não encontrado"):

@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { api, ApiError, setCsrf } from "./api";
 
-export type User = { id: number; username: string; role: "admin" | "operador" | "visualizador"; must_change_password: boolean };
+export type User = { id: number; username: string; role: "admin" | "comum"; must_change_password: boolean };
 type Ctx = {
   user: User | null; loading: boolean;
   login: (username: string, password: string) => Promise<void>;
@@ -9,6 +9,9 @@ type Ctx = {
 };
 const AuthCtx = createContext<Ctx>(null!);
 export const useAuth = () => useContext(AuthCtx);
+/** Espelha as permissões do servidor (só para esconder botões; quem decide de verdade é o backend). */
+export const ROTULO_PERFIL: Record<string, string> = { admin: "Administrador", comum: "Usuário Comum" };
+export const podeEscrever = (u: User | null) => u?.role === "admin";
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);

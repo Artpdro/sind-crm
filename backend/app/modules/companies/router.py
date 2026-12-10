@@ -18,10 +18,10 @@ from app.modules.geocoding.auto import auto
 from app.modules.receita.auto import auto_receita
 from app.modules.companies.filters import Filtros, filtros_query, montar
 from app.modules.companies.schemas import EmpresaCreate, EmpresaUpdate, InteracaoIn
-from app.security import ratelimit, sessions
+from app.modules.asaas import situacao as situacao_fin
+from app.security import permissions, ratelimit, sessions
 
 router = APIRouter(prefix="/api/empresas", tags=["empresas"])
-pode_escrever = sessions.require_role("admin", "operador")
 
 INSERT_SQL = (
     "INSERT INTO empresas (nome, nome_fantasia, cnpj, email, emails_adicionais, celular, fone, cep, rua, numero, "
@@ -84,14 +84,16 @@ def listar(f: Filtros = Depends(filtros_query), page: int = Query(1, ge=1, le=10
                       {**p, "lim": page_size, "off": (page - 1) * page_size}).mappings().all()
     itens = [svc._base(r) for r in rows]
     cats = svc.categorias_de(db, [i["id"] for i in itens])
+    fin = situacao_fin.resumo_por_empresa(db, [i["id"] for i in itens])
     for i in itens:
         i["categorias"] = cats.get(i["id"], [])
+        i.update(fin[i["id"]])
     return {"total": total, "page": page, "page_size": page_size, "itens": itens}
 
 
 # ───────── Criar ─────────
 @router.post("", status_code=201)
-def criar(body: EmpresaCreate, request: Request, user=Depends(pode_escrever), db: Connection = Depends(get_db)):
+def criar(body: EmpresaCreate, request: Request, user=Depends(permissions.pode_escrever), db: Connection = Depends(get_db)):
     d = body.model_dump()
     svc.checar_referencias(db, porte_id=d["porte_id"], tipo_empresa_id=d["tipo_empresa_id"],
                            situacao_id=d["situacao_id"], categoria_ids=d["categoria_ids"])
@@ -125,7 +127,7 @@ def ver(empresa_id: int, user=Depends(sessions.current_user), db: Connection = D
 
 
 @router.patch("/{empresa_id}")
-def editar(empresa_id: int, body: EmpresaUpdate, request: Request, user=Depends(pode_escrever),
+def editar(empresa_id: int, body: EmpresaUpdate, request: Request, user=Depends(permissions.pode_escrever),
            db: Connection = Depends(get_db)):
     atual = svc.carregar(db, empresa_id)
     if not atual:
@@ -201,7 +203,7 @@ def editar(empresa_id: int, body: EmpresaUpdate, request: Request, user=Depends(
 
 
 @router.post("/{empresa_id}/revisado")
-def marcar_revisada(empresa_id: int, request: Request, user=Depends(pode_escrever), db: Connection = Depends(get_db)):
+def marcar_revisada(empresa_id: int, request: Request, user=Depends(permissions.pode_escrever), db: Connection = Depends(get_db)):
     """Tira a marca de 'precisa de revisão' (empresas vindas da importação com dado faltando ou duvidoso)."""
     if not svc.carregar(db, empresa_id):
         raise HTTPException(status_code=404, detail="Empresa não encontrada.")
@@ -214,7 +216,7 @@ def marcar_revisada(empresa_id: int, request: Request, user=Depends(pode_escreve
 
 
 @router.delete("/{empresa_id}", status_code=204)
-def excluir(empresa_id: int, request: Request, user=Depends(sessions.require_role("admin")),
+def excluir(empresa_id: int, request: Request, user=Depends(permissions.so_admin),
             db: Connection = Depends(get_db)):
     """Exclusão lógica: a empresa some das telas, mas o histórico de interações é preservado."""
     n = db.execute(text("UPDATE empresas SET deleted_at = :now, updated_by = :u WHERE id = :i AND deleted_at IS NULL"),
@@ -247,7 +249,7 @@ def listar_interacoes(empresa_id: int, page: int = Query(1, ge=1, le=100000), pa
 
 
 @router.post("/{empresa_id}/interacoes", status_code=201)
-def criar_interacao(empresa_id: int, body: InteracaoIn, request: Request, user=Depends(pode_escrever),
+def criar_interacao(empresa_id: int, body: InteracaoIn, request: Request, user=Depends(permissions.pode_escrever),
                     db: Connection = Depends(get_db)):
     emp = db.execute(text("SELECT id, situacao_id FROM empresas WHERE id = :i AND deleted_at IS NULL"), {"i": empresa_id}).mappings().first()
     if not emp:

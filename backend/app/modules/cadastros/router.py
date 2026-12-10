@@ -9,10 +9,10 @@ from sqlalchemy.exc import IntegrityError
 from app.db import get_db
 from app.modules.audit import service as audit
 from app.modules.auth.schemas import Strict
-from app.security import sessions
+from app.security import permissions, sessions
 
 router = APIRouter(prefix="/api", tags=["cadastros"])
-admin = sessions.require_role("admin")
+admin = permissions.so_admin
 
 # Nome público da rota -> tabela (lista fixa: nenhum nome de tabela vem do usuário)
 TABELAS = {"situacoes": "situacoes", "categorias": "categorias", "portes": "portes", "tipos-empresa": "tipos_empresa"}

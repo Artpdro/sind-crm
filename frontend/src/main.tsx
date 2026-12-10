@@ -4,6 +4,7 @@ import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
 import { AuthProvider, useAuth } from "./auth";
 import Layout from "./Layout";
 import Cadastros from "./pages/Cadastros";
+import Usuarios from "./pages/Usuarios";
 import ChangePassword from "./pages/ChangePassword";
 import Consultar from "./pages/Consultar";
 import EmpresaForm from "./pages/EmpresaForm";
@@ -57,15 +58,16 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
             <Route path="/trocar-senha" element={<NeedsSession><ChangePassword /></NeedsSession>} />
             <Route path="/" element={<Protected><Home /></Protected>} />
             <Route path="/empresas" element={<Protected><Empresas /></Protected>} />
-            <Route path="/empresas/nova" element={<Protected><Role roles={["admin", "operador"]}><EmpresaForm /></Role></Protected>} />
+            <Route path="/empresas/nova" element={<Protected><Role roles={["admin"]}><EmpresaForm /></Role></Protected>} />
             <Route path="/empresas/:id" element={<Protected><EmpresaPerfil /></Protected>} />
-            <Route path="/empresas/:id/editar" element={<Protected><Role roles={["admin", "operador"]}><EmpresaForm /></Role></Protected>} />
+            <Route path="/empresas/:id/editar" element={<Protected><Role roles={["admin"]}><EmpresaForm /></Role></Protected>} />
             <Route path="/consultar" element={<Protected><Consultar /></Protected>} />
             <Route path="/importar" element={<Protected><Role roles={["admin"]}><Importar /></Role></Protected>} />
             <Route path="/mapa" element={<Protected><Mapa /></Protected>} />
             <Route path="/grupos" element={<Protected><Grupos /></Protected>} />
             <Route path="/relatorios" element={<Protected><Relatorios /></Protected>} />
-            <Route path="/localizacao" element={<Protected><Role roles={["admin", "operador"]}><Localizacao /></Role></Protected>} />
+            <Route path="/localizacao" element={<Protected><Role roles={["admin"]}><Localizacao /></Role></Protected>} />
+            <Route path="/usuarios" element={<Protected><Role roles={["admin"]}><Usuarios /></Role></Protected>} />
             <Route path="/cadastros" element={<Protected><Role roles={["admin"]}><Cadastros /></Role></Protected>} />
             <Route path="/asaas" element={<Protected><Role roles={["admin"]}><Asaas /></Role></Protected>} />
             <Route path="*" element={<Navigate to="/" replace />} />

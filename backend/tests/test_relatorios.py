@@ -26,7 +26,7 @@ def interacao(db, empresa_id, usuario_id, tipo="ligacao", desc="Contato feito", 
 
 @pytest.fixture
 def cli(login):
-    return login("ana", "operador")[0]
+    return login("ana", "admin")[0]
 
 
 @pytest.fixture
@@ -82,7 +82,7 @@ def test_pdf_nao_quebra_com_marcacao_nem_caracteres_estranhos_nos_dados(cli, own
 
 def test_pdf_exige_login_e_aceita_visualizador(client, login):
     assert client.get("/api/relatorios/empresas.pdf").status_code == 401
-    v = login("vera", "visualizador")[0]
+    v = login("vera", "comum")[0]
     assert v.get("/api/relatorios/empresas.pdf").status_code in (200, 404)
 
 

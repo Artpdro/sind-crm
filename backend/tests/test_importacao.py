@@ -185,7 +185,7 @@ def test_marcar_como_revisada_e_filtro(login, make_user):
     eid = lista["itens"][0]["id"]
     from fastapi.testclient import TestClient
     from app.main import app
-    make_user("viewer", "visualizador")
+    make_user("viewer", "comum")
     v = TestClient(app, base_url="http://localhost:5173")
     rv = v.post("/api/auth/login", json={"username": "viewer", "password": PASSWORD}, headers=ORIGIN)
     hv = {**ORIGIN, "X-CSRF-Token": rv.json()["csrf_token"]}
@@ -496,7 +496,7 @@ def test_limite_de_envios_por_hora(login):
 
 
 # ───────── Permissões ─────────
-@pytest.mark.parametrize("papel", ["operador", "visualizador"])
+@pytest.mark.parametrize("papel", ["comum"])
 def test_so_administrador_importa(login, papel):
     c, h = login("user", papel)
     assert enviar(c, h, xlsx([L()])).status_code == 403

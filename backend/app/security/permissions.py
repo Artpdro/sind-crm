@@ -1,0 +1,51 @@
+"""Controle de acesso por funções (RBAC) — ÚNICO lugar onde se decide quem pode o quê.
+
+Perfis:
+  admin  – Administrador: acesso total.
+  comum  – Usuário Comum: somente consulta e emissão de relatórios/exportações. Nunca altera dado algum.
+
+As rotas não comparam papéis diretamente: declaram a permissão de que precisam
+(`Depends(exigir(Perm.ESCREVER))`) e este módulo decide. A checagem acontece sempre no servidor,
+com o papel lido do banco a cada requisição (mudança de perfil vale na hora).
+"""
+from enum import StrEnum
+
+from fastapi import Depends, HTTPException
+
+from app.security import sessions
+
+
+class Perm(StrEnum):
+    VER = "ver"                    # dashboard, empresas, financeiro, boletos, mapa, filtros
+    EXPORTAR = "exportar"          # listas e resumos em Excel/PDF, relatórios
+    ESCREVER = "escrever"          # cadastrar/editar/excluir empresas, grupos, anexos, interações, boletos, localização
+    ADMINISTRAR = "administrar"    # usuários, integrações, configurações, importação, auditoria
+
+
+PERFIS = ("admin", "comum")
+ROTULO = {"admin": "Administrador", "comum": "Usuário Comum"}
+
+_CONCEDIDAS: dict[str, frozenset[Perm]] = {
+    "admin": frozenset(Perm),
+    "comum": frozenset({Perm.VER, Perm.EXPORTAR}),
+}
+
+
+def tem(role: str | None, perm: Perm) -> bool:
+    """Papel desconhecido (ou ausente) não tem nenhuma permissão."""
+    return perm in _CONCEDIDAS.get(role or "", frozenset())
+
+
+def exigir(perm: Perm):
+    """Dependência FastAPI: exige login + a permissão informada (403 caso contrário)."""
+    def dep(user: sessions.SessionUser = Depends(sessions.current_user)) -> sessions.SessionUser:
+        if not tem(user.role, perm):
+            raise HTTPException(status_code=403, detail="Sem permissão para esta operação.")
+        return user
+    return dep
+
+
+pode_ver = exigir(Perm.VER)
+pode_exportar = exigir(Perm.EXPORTAR)
+pode_escrever = exigir(Perm.ESCREVER)
+so_admin = exigir(Perm.ADMINISTRAR)

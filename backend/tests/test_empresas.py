@@ -52,8 +52,8 @@ def test_empresas_sem_cnpj_podem_coexistir(login):
 def test_corrida_criacao_simultanea_mesmo_cnpj_so_uma_vence(login, make_user):
     from fastapi.testclient import TestClient
     from app.main import app
-    c1, h1 = login("user1", "operador")
-    make_user("user2", "operador")
+    c1, h1 = login("user1", "admin")
+    make_user("user2", "admin")
     c2 = TestClient(app, base_url="http://localhost:5173")
     r2 = c2.post("/api/auth/login", json={"username": "user2", "password": PASSWORD}, headers=ORIGIN)
     h2 = {**ORIGIN, "X-CSRF-Token": r2.json()["csrf_token"]}
@@ -162,7 +162,7 @@ def test_visualizador_le_mas_nao_escreve(login, make_user):
     e = _criar(adm, ha).json()
     from fastapi.testclient import TestClient
     from app.main import app
-    make_user("viewer", "visualizador")
+    make_user("viewer", "comum")
     v = TestClient(app, base_url="http://localhost:5173")
     rv = v.post("/api/auth/login", json={"username": "viewer", "password": PASSWORD}, headers=ORIGIN)
     hv = {**ORIGIN, "X-CSRF-Token": rv.json()["csrf_token"]}
@@ -175,9 +175,10 @@ def test_visualizador_le_mas_nao_escreve(login, make_user):
     v.close()
 
 
-def test_operador_nao_exclui_so_admin(login):
-    c, h = login("oper", "operador")
-    e = _criar(c, h).json()
+def test_usuario_comum_nao_exclui_so_admin(login):
+    a, ha = login("chefe", "admin")
+    e = _criar(a, ha).json()
+    c, h = login("oper", "comum")
     assert c.delete(f"/api/empresas/{e['id']}", headers=h).status_code == 403
     assert c.get(f"/api/empresas/{e['id']}").status_code == 200
 
@@ -282,7 +283,7 @@ def test_exclusao_logica_some_das_telas_mas_historico_fica(login, owner_engine):
 
 # ───────── Histórico de interações ─────────
 def test_interacao_registra_usuario_da_sessao_e_preserva_historico(login):
-    c, h = login("oper", "operador")
+    c, h = login("oper", "admin")
     e = _criar(c, h).json()
     sit = _cad(c, "situacoes")
     r = c.post(f"/api/empresas/{e['id']}/interacoes", headers=h,

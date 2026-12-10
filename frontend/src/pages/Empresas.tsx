@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { api } from "../api";
-import { useAuth } from "../auth";
+import { useAuth, podeEscrever } from "../auth";
 import { endereco, fmtCnpj, type Empresa, type Opcao } from "../types";
 import ReceitaBadge, { portePorExtenso } from "../components/ReceitaBadge";
 
@@ -37,7 +37,7 @@ export default function Empresas() {
 
   return (
     <section>
-      <div className="row"><h1>Empresas</h1>{user?.role !== "visualizador" && <Link className="btn btn-primary" to="/empresas/nova">Cadastrar empresa</Link>}</div>
+      <div className="row"><h1>Empresas</h1>{podeEscrever(user) && <Link className="btn btn-primary" to="/empresas/nova">Cadastrar empresa</Link>}</div>
       <form className="card filters" onSubmit={(e) => { e.preventDefault(); aplicar(); }}>
         <label>Buscar<input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Nome, fantasia ou CNPJ" maxLength={100} /></label>
         <label>Cidade<input value={cidade} onChange={(e) => setCidade(e.target.value)} maxLength={150} /></label>

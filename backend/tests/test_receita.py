@@ -61,7 +61,7 @@ def test_classificacao(entrada, nome, cls):
 
 
 def test_consulta_ativa_pela_api(login):
-    c, _ = login(role="visualizador")  # qualquer perfil pode consultar
+    c, _ = login(role="comum")  # qualquer perfil pode consultar
     usar(servidor({"brasilapi": BRASILAPI}))
     r = c.get("/api/receita/cnpj/11.222.333/0001-81")
     assert r.status_code == 200, r.text

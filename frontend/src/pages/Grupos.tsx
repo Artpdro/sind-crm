@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { api, ApiError } from "../api";
-import { useAuth } from "../auth";
+import { useAuth, podeEscrever } from "../auth";
 import { endereco, fmtCnpj, type Empresa, type Opcao } from "../types";
 
 type Grupo = { id: number; nome: string; total: number };
@@ -23,7 +23,7 @@ function Paginador({ page, total, ir }: { page: number; total: number; ir: (p: n
 
 export default function Grupos() {
   const { user } = useAuth();
-  const escreve = user?.role !== "visualizador";
+  const escreve = podeEscrever(user);
   const [grupos, setGrupos] = useState<Grupo[]>([]); const [sel, setSel] = useState<number | null>(null);
   const [novo, setNovo] = useState(""); const [err, setErr] = useState(""); const [ok, setOk] = useState("");
 

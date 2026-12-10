@@ -32,6 +32,7 @@ class Filtros:
     campos: list[str] = field(default_factory=list)
     sem_porte: bool = False  # porte não informado no cadastro
     asaas: str | None = None  # sim = vinculadas ao Asaas | nao = não vinculadas
+    financeiro: str | None = None  # em_debito | em_dia | a_vencer | sem_vinculo (ver modules/asaas/situacao.py)
 
 
 def filtros_query(q: str | None = Query(None, max_length=100), rua: str | None = Query(None, max_length=300),
@@ -42,9 +43,10 @@ def filtros_query(q: str | None = Query(None, max_length=100), rua: str | None =
                   tipo_empresa_id: int | None = Query(None, ge=1), categoria_id: int | None = Query(None, ge=1),
                   revisao: bool | None = Query(None), geocode_status: StatusGeo | None = Query(None),
                   campo: list[str] = Query(default_factory=list, max_length=10), sem_porte: bool = Query(False),
-                  asaas: Literal["sim", "nao"] | None = Query(None)) -> Filtros:
+                  asaas: Literal["sim", "nao"] | None = Query(None),
+                  financeiro: Literal["em_debito", "em_dia", "a_vencer", "sem_vinculo"] | None = Query(None)) -> Filtros:
     return Filtros(q, rua, bairro, numero, cidade, paridade, situacao_id, porte_id, tipo_empresa_id, categoria_id,
-                   revisao, geocode_status, campo, sem_porte, asaas)
+                   revisao, geocode_status, campo, sem_porte, asaas, financeiro)
 
 
 def _contem(v: str) -> str:
@@ -115,6 +117,10 @@ def montar(db: Connection, f: Filtros, ignorar_paridade: bool = False) -> tuple[
         where.append("e.porte_id IS NULL")
     if f.asaas:
         where.append(("EXISTS" if f.asaas == "sim" else "NOT EXISTS") + " (SELECT 1 FROM asaas_clientes ac WHERE ac.empresa_id = e.id AND ac.removido_no_asaas = 0)")
+    if f.financeiro:
+        from app.modules.asaas import situacao as fin  # import tardio: evita ciclo companies <-> asaas
+        where.append(fin.condicao(f.financeiro))
+        p["fin_hoje"] = fin.hoje()
     if f.categoria_id is not None:
         where.append("EXISTS (SELECT 1 FROM empresa_categorias x WHERE x.empresa_id = e.id AND x.categoria_id = :cat)")
         p["cat"] = f.categoria_id

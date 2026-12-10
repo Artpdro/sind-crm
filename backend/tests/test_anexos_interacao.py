@@ -116,11 +116,11 @@ def test_permissoes(login, client):
     c, h = login("chefe", role="admin")
     eid, iid = _empresa_com_visita(c, h)
     aid = _enviar(c, h, eid, iid, "a.jpg", JPG).json()["id"]
-    c, h = login("vera", role="visualizador")
+    c, h = login("vera", role="comum")
     assert _enviar(c, h, eid, iid, "b.jpg", JPG).status_code == 403
     assert c.get(f"/api/empresas/{eid}/anexos/{aid}").status_code == 200  # visualizador vê
     assert c.delete(f"/api/empresas/{eid}/anexos/{aid}", headers=h).status_code == 403
-    c, h = login("ana", role="operador")
+    c, h = login("ana", role="comum")
     assert c.delete(f"/api/empresas/{eid}/anexos/{aid}", headers=h).status_code == 403  # só admin remove
     client.cookies.clear()
     assert client.get(f"/api/empresas/{eid}/anexos/{aid}").status_code == 401

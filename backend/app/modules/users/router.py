@@ -8,7 +8,7 @@ from sqlalchemy.exc import IntegrityError
 from app.db import get_db
 from app.modules.audit import service as audit
 from app.modules.auth.schemas import Strict
-from app.security import sessions
+from app.security import permissions, sessions
 from app.security.passwords import hash_password, validate_password_policy
 
 router = APIRouter(prefix="/api/users", tags=["users"])
@@ -19,7 +19,7 @@ def _out(row) -> dict:
     d["is_active"] = bool(d["is_active"])
     d["must_change_password"] = bool(d["must_change_password"])
     return d
-Role = Literal["admin", "operador", "visualizador"]
+Role = Literal["admin", "comum"]
 
 
 class UserCreate(Strict):
@@ -33,10 +33,16 @@ class UserCreate(Strict):
 class UserUpdate(Strict):
     role: Role | None = None
     is_active: bool | None = None
+    full_name: str | None = Field(default=None, max_length=150)
+    email: EmailStr | None = None
+
+
+class SenhaTemporaria(Strict):
+    password: str = Field(min_length=1, max_length=256)
 
 
 @router.get("")
-def list_users(admin=Depends(sessions.require_role("admin")), db: Connection = Depends(get_db)):
+def list_users(admin=Depends(permissions.so_admin), db: Connection = Depends(get_db)):
     rows = db.execute(text(
         "SELECT id, username, email, full_name, role, is_active, must_change_password, last_login_at, created_at "
         "FROM users ORDER BY username")).mappings().all()
@@ -44,7 +50,7 @@ def list_users(admin=Depends(sessions.require_role("admin")), db: Connection = D
 
 
 @router.post("", status_code=201)
-def create_user(body: UserCreate, request: Request, admin=Depends(sessions.require_role("admin")),
+def create_user(body: UserCreate, request: Request, admin=Depends(permissions.so_admin),
                 db: Connection = Depends(get_db)):
     err = validate_password_policy(body.password, body.username)
     if err:
@@ -66,7 +72,7 @@ def create_user(body: UserCreate, request: Request, admin=Depends(sessions.requi
 
 
 @router.patch("/{user_id}")
-def update_user(user_id: int, body: UserUpdate, request: Request, admin=Depends(sessions.require_role("admin")),
+def update_user(user_id: int, body: UserUpdate, request: Request, admin=Depends(permissions.so_admin),
                 db: Connection = Depends(get_db)):
     changes = body.model_dump(exclude_unset=True)
     if not changes:
@@ -85,8 +91,8 @@ def update_user(user_id: int, body: UserUpdate, request: Request, admin=Depends(
     if was_admin and not will_be_admin and len(admins) <= 1:
         db.rollback()
         raise HTTPException(status_code=409, detail="Não é possível remover o último administrador ativo.")
-    db.execute(text("UPDATE users SET role = :r, is_active = :a WHERE id = :i"),
-               {"r": new_role, "a": int(new_active), "i": user_id})
+    db.execute(text("UPDATE users SET role = :r, is_active = :a, full_name = COALESCE(:f, full_name), email = COALESCE(:e, email) WHERE id = :i"),
+               {"r": new_role, "a": int(new_active), "i": user_id, "f": changes.get("full_name"), "e": changes.get("email")})
     if not new_active or new_role != target["role"]:
         sessions.revoke_all_sessions(db, user_id)  # permissão mudou: sessões antigas caem
     action = "permissao_alterada" if new_role != target["role"] else "usuario_atualizado"
@@ -96,3 +102,50 @@ def update_user(user_id: int, body: UserUpdate, request: Request, admin=Depends(
     return _out(db.execute(text(
         "SELECT id, username, email, full_name, role, is_active, must_change_password, last_login_at, created_at "
         "FROM users WHERE id = :i"), {"i": user_id}).mappings().one())
+
+
+@router.post("/{user_id}/senha")
+def definir_senha_temporaria(user_id: int, body: SenhaTemporaria, request: Request,
+                             admin=Depends(permissions.so_admin), db: Connection = Depends(get_db)):
+    """Administrador define uma senha provisória: o usuário é obrigado a trocá-la no próximo acesso e as sessões antigas caem."""
+    alvo = db.execute(text("SELECT username FROM users WHERE id = :i"), {"i": user_id}).mappings().first()
+    if not alvo:
+        db.rollback()
+        raise HTTPException(status_code=404, detail="Usuário não encontrado.")
+    err = validate_password_policy(body.password, alvo["username"])
+    if err:
+        db.rollback()
+        raise HTTPException(status_code=422, detail=err)
+    db.execute(text("UPDATE users SET password_hash = :h, must_change_password = 1, failed_attempts = 0, locked_until = NULL WHERE id = :i"),
+               {"h": hash_password(body.password), "i": user_id})
+    sessions.revoke_all_sessions(db, user_id)
+    audit.record(db, request, "senha_redefinida_admin", user_id=admin.user_id, username=admin.username,
+                 entity_type="user", entity_id=user_id, details={"username": alvo["username"]})
+    db.commit()
+    return {"ok": True}
+
+
+@router.delete("/{user_id}", status_code=204)
+def excluir_usuario(user_id: int, request: Request, admin=Depends(permissions.so_admin), db: Connection = Depends(get_db)):
+    """Exclui a conta. Contas com histórico (interações, auditoria…) NÃO podem ser apagadas — o histórico precisa de autor — e
+    devem ser bloqueadas. Ninguém exclui a si mesmo nem o último administrador ativo."""
+    alvo = db.execute(text("SELECT id, username, role, is_active FROM users WHERE id = :i"), {"i": user_id}).mappings().first()
+    if not alvo:
+        db.rollback()
+        raise HTTPException(status_code=404, detail="Usuário não encontrado.")
+    if alvo["id"] == admin.user_id:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Você não pode excluir a sua própria conta.")
+    if alvo["role"] == "admin" and alvo["is_active"]:
+        outros = db.execute(text("SELECT count(*) FROM users WHERE role = 'admin' AND is_active = 1 AND id <> :i"), {"i": user_id}).scalar_one()
+        if outros == 0:
+            db.rollback()
+            raise HTTPException(status_code=409, detail="Não é possível remover o último administrador ativo.")
+    try:
+        db.execute(text("DELETE FROM users WHERE id = :i"), {"i": user_id})
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Esta conta tem histórico no sistema e não pode ser excluída. Bloqueie o acesso em vez disso.")
+    audit.record(db, request, "usuario_excluido", user_id=admin.user_id, username=admin.username,
+                 entity_type="user", entity_id=user_id, details={"username": alvo["username"], "role": alvo["role"]})
+    db.commit()

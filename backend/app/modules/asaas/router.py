@@ -16,12 +16,11 @@ from app.db import get_db, get_engine
 from app.modules.asaas import client as ac
 from app.modules.asaas import service as svc
 from app.modules.audit import service as audit
-from app.security import ratelimit, sessions
+from app.security import permissions, ratelimit, sessions
 from app.security.net import client_ip
 
 router = APIRouter(prefix="/api/asaas", tags=["asaas"])
-pode_escrever = sessions.require_role("admin", "operador")
-so_admin = sessions.require_role("admin")
+so_admin = permissions.so_admin
 UUID_RE = re.compile(r"^[A-Za-z0-9\-]{16,64}$")
 
 
@@ -50,7 +49,7 @@ def _empresa(db: Connection, empresa_id: int) -> None:
 
 # ───────── status / sincronização ─────────
 @router.get("/status")
-def status(user=Depends(sessions.current_user), db: Connection = Depends(get_db)):
+def status(user=Depends(permissions.so_admin), db: Connection = Depends(get_db)):
     s = get_settings()
     um = lambda q: db.execute(text(q)).scalar_one()  # noqa: E731
     ult = db.execute(text("SELECT id, tipo, origem, situacao, resumo, erro, iniciado_em, finalizado_em FROM asaas_sincronizacoes ORDER BY id DESC LIMIT 5")).mappings().all()
@@ -104,7 +103,7 @@ def sincronizar(request: Request, tipo: Literal["completa", "clientes", "cobranc
 
 
 @router.get("/ignorados")
-def ignorados(user=Depends(sessions.current_user), db: Connection = Depends(get_db)):
+def ignorados(user=Depends(permissions.so_admin), db: Connection = Depends(get_db)):
     """Clientes do Asaas que NÃO viraram empresa na última sincronização de clientes (CPF, CNPJ inválido, duplicado...)."""
     for r in db.execute(text("SELECT resumo FROM asaas_sincronizacoes WHERE situacao IN ('ok','parcial') AND resumo LIKE '%\"clientes\"%' ORDER BY id DESC LIMIT 1")).all():
         c = (json.loads(r[0]).get("clientes") or {})
@@ -125,7 +124,7 @@ def eventos(user=Depends(so_admin), db: Connection = Depends(get_db)):
 
 # ───────── empresa ↔ cliente Asaas ─────────
 @router.post("/empresas/{empresa_id}/enviar")
-def enviar_empresa(empresa_id: int, request: Request, user=Depends(pode_escrever), db: Connection = Depends(get_db)):
+def enviar_empresa(empresa_id: int, request: Request, user=Depends(permissions.pode_escrever), db: Connection = Depends(get_db)):
     _empresa(db, empresa_id)
     cli = _cli()
     try:
@@ -148,7 +147,7 @@ def financeiro(empresa_id: int, user=Depends(sessions.current_user), db: Connect
 
 
 @router.post("/empresas/{empresa_id}/sincronizar")
-def sincronizar_empresa(empresa_id: int, user=Depends(pode_escrever), db: Connection = Depends(get_db)):
+def sincronizar_empresa(empresa_id: int, user=Depends(permissions.pode_escrever), db: Connection = Depends(get_db)):
     _empresa(db, empresa_id)
     if not ratelimit.allow(db, "asaas_sync_emp", str(user.user_id), 60, 3600):
         db.commit()
@@ -226,7 +225,7 @@ def _validar_extras(d: dict) -> None:
 
 
 @router.post("/empresas/{empresa_id}/cobrancas", status_code=201)
-def criar_cobranca(empresa_id: int, body: CobrancaIn, request: Request, user=Depends(pode_escrever), db: Connection = Depends(get_db)):
+def criar_cobranca(empresa_id: int, body: CobrancaIn, request: Request, user=Depends(permissions.pode_escrever), db: Connection = Depends(get_db)):
     _empresa(db, empresa_id)
     d = body.model_dump()
     _validar_extras(d)
@@ -247,7 +246,7 @@ def criar_cobranca(empresa_id: int, body: CobrancaIn, request: Request, user=Dep
 
 
 @router.patch("/empresas/{empresa_id}/cobrancas/{pid}")
-def editar_cobranca(empresa_id: int, pid: str, body: CobrancaEdit, request: Request, user=Depends(pode_escrever), db: Connection = Depends(get_db)):
+def editar_cobranca(empresa_id: int, pid: str, body: CobrancaEdit, request: Request, user=Depends(permissions.pode_escrever), db: Connection = Depends(get_db)):
     d = body.model_dump(exclude_unset=True)
     _validar_extras({"desconto_tipo": "FIXED", **d})
     cli = _cli()
@@ -286,7 +285,7 @@ def restaurar_cobranca(empresa_id: int, pid: str, request: Request, user=Depends
 
 
 @router.post("/empresas/{empresa_id}/cobrancas/{pid}/atualizar")
-def atualizar_status(empresa_id: int, pid: str, user=Depends(pode_escrever), db: Connection = Depends(get_db)):
+def atualizar_status(empresa_id: int, pid: str, user=Depends(permissions.pode_escrever), db: Connection = Depends(get_db)):
     cli = _cli()
     try:
         return svc.atualizar_status(db, cli, empresa_id, pid, user.user_id)

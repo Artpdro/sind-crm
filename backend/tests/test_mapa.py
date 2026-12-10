@@ -28,7 +28,7 @@ def ids(r):
 
 @pytest.fixture
 def cli(login):
-    return login("ana", "operador")[0]
+    return login("ana", "admin")[0]
 
 
 # ───────── exemplos do pedido ─────────
@@ -324,7 +324,7 @@ def test_proximas_tem_limite_de_consultas(cli):
 def test_sem_login_401_e_visualizador_pode_ler(client, login, owner_engine):
     for p in ("/api/mapa/empresas", "/api/mapa/empresas/1", "/api/mapa/proximas?lat=0&lon=0"):
         assert client.get(p).status_code == 401
-    c, h = login("viewer", "visualizador")
+    c, h = login("viewer", "comum")
     assert c.get("/api/mapa/empresas").status_code == 200
 
 
