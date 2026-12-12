@@ -1,8 +1,10 @@
 """Controle de acesso por funções (RBAC) — ÚNICO lugar onde se decide quem pode o quê.
 
 Perfis:
-  admin  – Administrador: acesso total.
-  comum  – Usuário Comum: somente consulta e emissão de relatórios/exportações. Nunca altera dado algum.
+  superadmin – sem sindicato: cadastra sindicatos, contas Asaas e usuários de qualquer sindicato; trabalha em UM sindicato
+               ativo por vez (escolhido na sessão) e, dentro dele, faz tudo.
+  admin      – Administrador de UM sindicato: acesso total dentro dele. Não vê chaves do Asaas nem outros sindicatos.
+  comum      – Usuário Comum: somente consulta e emissão de relatórios/exportações, dentro do seu sindicato. Nunca altera dado algum.
 
 As rotas não comparam papéis diretamente: declaram a permissão de que precisam
 (`Depends(exigir(Perm.ESCREVER))`) e este módulo decide. A checagem acontece sempre no servidor,
@@ -12,21 +14,23 @@ from enum import StrEnum
 
 from fastapi import Depends, HTTPException
 
-from app.security import sessions
+from app.security import sessions, tenant
 
 
 class Perm(StrEnum):
     VER = "ver"                    # dashboard, empresas, financeiro, boletos, mapa, filtros
     EXPORTAR = "exportar"          # listas e resumos em Excel/PDF, relatórios
     ESCREVER = "escrever"          # cadastrar/editar/excluir empresas, grupos, anexos, interações, boletos, localização
-    ADMINISTRAR = "administrar"    # usuários, integrações, configurações, importação, auditoria
+    ADMINISTRAR = "administrar"    # dentro do sindicato: usuários, integrações, configurações, importação, auditoria
+    GLOBAL = "global"              # só superadmin: sindicatos, contas Asaas, usuários de qualquer sindicato
 
 
-PERFIS = ("admin", "comum")
-ROTULO = {"admin": "Administrador", "comum": "Usuário Comum"}
+PERFIS = ("superadmin", "admin", "comum")
+ROTULO = {"superadmin": "Superadministrador", "admin": "Administrador", "comum": "Usuário Comum"}
 
 _CONCEDIDAS: dict[str, frozenset[Perm]] = {
-    "admin": frozenset(Perm),
+    "superadmin": frozenset(Perm),
+    "admin": frozenset(Perm) - {Perm.GLOBAL},
     "comum": frozenset({Perm.VER, Perm.EXPORTAR}),
 }
 
@@ -49,3 +53,19 @@ pode_ver = exigir(Perm.VER)
 pode_exportar = exigir(Perm.EXPORTAR)
 pode_escrever = exigir(Perm.ESCREVER)
 so_admin = exigir(Perm.ADMINISTRAR)
+
+
+def exigir_ctx(perm: Perm):
+    """Como `exigir`, mas devolve o contexto do sindicato (`Ctx`): para rotas de dados do CRM."""
+    def dep(ctx: tenant.Ctx = Depends(tenant.tenant)) -> tenant.Ctx:
+        if not tem(ctx.role, perm):
+            raise HTTPException(status_code=403, detail="Sem permissão para esta operação.")
+        return ctx
+    return dep
+
+
+ctx_ver = exigir_ctx(Perm.VER)
+ctx_exportar = exigir_ctx(Perm.EXPORTAR)
+ctx_escrever = exigir_ctx(Perm.ESCREVER)
+ctx_admin = exigir_ctx(Perm.ADMINISTRAR)
+so_super = exigir(Perm.GLOBAL)
