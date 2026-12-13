@@ -9,12 +9,12 @@ from app.modules.importacao.parser import Planilha
 ATUALIZAVEIS = ("nome", "nome_fantasia", "email", "celular", "fone", "cep", "rua", "numero", "complemento", "bairro", "cidade", "estado")
 ENDERECO = ("rua", "numero", "complemento", "bairro", "cidade", "cep", "estado")
 BUSCA_POR_CNPJ = ("SELECT id, deleted_at, porte_id, nome, nome_fantasia, email, emails_adicionais, celular, fone, cep, rua, numero, "
-                  "complemento, bairro, cidade, estado, latitude, geocode_desatualizada FROM empresas WHERE cnpj = :c")
+                  "complemento, bairro, cidade, estado, latitude, geocode_desatualizada FROM empresas WHERE cnpj = :c AND sindicato_id = :sid")
 
 INSERT_EMPRESA = (
-    "INSERT INTO empresas (nome, nome_fantasia, cnpj, cnpj_original, email, emails_adicionais, celular, fone, cep, rua, numero, "
+    "INSERT INTO empresas (sindicato_id, nome, nome_fantasia, cnpj, cnpj_original, email, emails_adicionais, celular, fone, cep, rua, numero, "
     "numero_base, complemento, bairro, cidade, estado, precisa_revisao, motivos_revisao, importacao_id, created_by, updated_by) "
-    "VALUES (:nome, :nome_fantasia, :cnpj, :cnpj_original, :email, :emails_adicionais, :celular, :fone, :cep, :rua, :numero, "
+    "VALUES (:sid, :nome, :nome_fantasia, :cnpj, :cnpj_original, :email, :emails_adicionais, :celular, :fone, :cep, :rua, :numero, "
     ":numero_base, :complemento, :bairro, :cidade, :estado, :rev, :motivos, :imp, :uid, :uid) RETURNING id"
 )
 UPDATE_EMPRESA = (
@@ -22,7 +22,7 @@ UPDATE_EMPRESA = (
     "celular=:celular, fone=:fone, cep=:cep, rua=:rua, numero=:numero, numero_base=:numero_base, complemento=:complemento, "
     "bairro=:bairro, cidade=:cidade, estado=:estado, geocode_desatualizada=:desat, "
     "geocode_status = CASE WHEN :end = 1 THEN 'pendente' ELSE geocode_status END, "
-    "version = version + 1, updated_by = :uid WHERE id = :id AND deleted_at IS NULL"
+    "version = version + 1, updated_by = :uid WHERE id = :id AND sindicato_id = :sid AND deleted_at IS NULL"
 )
 
 
@@ -47,50 +47,55 @@ def calcular_mudancas(atual: dict, dados: dict) -> tuple[dict, list[str]]:
     return novo, alterados
 
 
-def _porte_id(db: Connection, nome: str | None) -> int | None:
-    return db.execute(text("SELECT id FROM portes WHERE nome = :n"), {"n": nome}).scalar() if nome else None
+def _porte_id(db: Connection, sid: int, nome: str | None) -> int | None:
+    # porte é cadastro DO sindicato: a planilha de A nunca casa com o porte de B
+    return db.execute(text("SELECT id FROM portes WHERE nome = :n AND sindicato_id = :sid"), {"n": nome, "sid": sid}).scalar() if nome else None
 
 
-def _grupos_existentes(db: Connection) -> dict[str, int]:
-    return {n.casefold(): i for i, n in db.execute(text("SELECT id, nome FROM categorias"))}
+def _grupos_existentes(db: Connection, sid: int) -> dict[str, int]:
+    return {n.casefold(): i for i, n in db.execute(text("SELECT id, nome FROM categorias WHERE sindicato_id = :sid"), {"sid": sid})}
 
 
-def extras(db: Connection, atual: dict | None, d: dict) -> list[str]:
+def extras(db: Connection, sid: int, atual: dict | None, d: dict) -> list[str]:
     """Porte e grupos da planilha que mudariam a empresa existente: porte informado diferente do atual; grupo ainda não associado
     (a planilha só ACRESCENTA grupos, nunca tira a empresa de um grupo)."""
     alt = []
-    pid = _porte_id(db, d.get("porte"))
+    pid = _porte_id(db, sid, d.get("porte"))
     if pid and (atual is None or atual.get("porte_id") != pid):
         alt.append("porte")
     if d.get("grupos"):
-        existentes = _grupos_existentes(db)
-        ja = set() if atual is None else {r[0] for r in db.execute(text("SELECT categoria_id FROM empresa_categorias WHERE empresa_id = :e"), {"e": atual["id"]})}
+        existentes = _grupos_existentes(db, sid)
+        ja = set() if atual is None else {r[0] for r in db.execute(text(
+            "SELECT ec.categoria_id FROM empresa_categorias ec JOIN empresas e ON e.id = ec.empresa_id "
+            "WHERE ec.empresa_id = :e AND e.sindicato_id = :sid"), {"e": atual["id"], "sid": sid})}
         if any(existentes.get(g.casefold()) not in ja or g.casefold() not in existentes for g in d["grupos"]):
             alt.append("grupos")
     return alt
 
 
-def aplicar_extras(db: Connection, empresa_id: int, d: dict, r: dict) -> None:
-    pid = _porte_id(db, d.get("porte"))
+def aplicar_extras(db: Connection, sid: int, empresa_id: int, d: dict, r: dict) -> None:
+    pid = _porte_id(db, sid, d.get("porte"))
     if pid:
-        db.execute(text("UPDATE empresas SET porte_id = :p WHERE id = :i AND porte_id IS NOT :p"), {"p": pid, "i": empresa_id})
+        db.execute(text("UPDATE empresas SET porte_id = :p WHERE id = :i AND sindicato_id = :sid AND porte_id IS NOT :p"),
+                   {"p": pid, "i": empresa_id, "sid": sid})
     if d.get("grupos"):
-        existentes = _grupos_existentes(db)
+        existentes = _grupos_existentes(db, sid)
         for g in d["grupos"]:
             gid = existentes.get(g.casefold())
             if gid is None:
-                gid = db.execute(text("INSERT INTO categorias (nome) VALUES (:n) RETURNING id"), {"n": g}).scalar_one()
+                gid = db.execute(text("INSERT INTO categorias (sindicato_id, nome) VALUES (:sid, :n) RETURNING id"), {"sid": sid, "n": g}).scalar_one()
                 existentes[g.casefold()] = gid
                 r["grupos_criados"] += 1
+            # empresa e categoria são do mesmo sindicato (gatilho do banco defende)
             db.execute(text("INSERT OR IGNORE INTO empresa_categorias (empresa_id, categoria_id) VALUES (:e, :c)"), {"e": empresa_id, "c": gid})
 
 
-def _chaves_sem_cnpj(db: Connection) -> dict[str, int]:
-    rows = db.execute(text("SELECT id, nome, rua, numero, cidade FROM empresas WHERE cnpj IS NULL AND deleted_at IS NULL")).mappings().all()
+def _chaves_sem_cnpj(db: Connection, sid: int) -> dict[str, int]:
+    rows = db.execute(text("SELECT id, nome, rua, numero, cidade FROM empresas WHERE cnpj IS NULL AND deleted_at IS NULL AND sindicato_id = :sid"), {"sid": sid}).mappings().all()
     return {rules.chave_sem_cnpj(dict(r)): r["id"] for r in rows}
 
 
-def classificar(db: Connection, plan: Planilha) -> list[dict]:
+def classificar(db: Connection, sid: int, plan: Planilha) -> list[dict]:
     itens = []
     for n, raw in plan.linhas:
         r = rules.processar(raw)
@@ -108,25 +113,25 @@ def classificar(db: Connection, plan: Planilha) -> list[dict]:
             for i in membros:
                 if i is not venc:
                     i["acao"], i["mantida"] = "duplicada", venc["linha"]
-    sem_cnpj = _chaves_sem_cnpj(db)
+    sem_cnpj = _chaves_sem_cnpj(db, sid)
     for it in itens:
         if it["acao"]:
             continue
         d = it["dados"]
         if d["cnpj"]:
-            atual = db.execute(text(BUSCA_POR_CNPJ), {"c": d["cnpj"]}).mappings().first()
+            atual = db.execute(text(BUSCA_POR_CNPJ), {"c": d["cnpj"], "sid": sid}).mappings().first()
             if not atual:
                 it["acao"] = "novo"
             elif atual["deleted_at"]:
                 it["acao"], it["erros"] = "rejeitada", ["Este CNPJ pertence a uma empresa excluída."]
             else:
                 _, alt = calcular_mudancas(dict(atual), d)
-                alt = alt + extras(db, dict(atual), d)
+                alt = alt + extras(db, sid, dict(atual), d)
                 it["acao"], it["empresa_id"], it["alteracoes"] = ("atualizar" if alt else "sem_alteracao"), atual["id"], alt
         else:
             ex = sem_cnpj.get(rules.chave_sem_cnpj(d))
             it["acao"], it["empresa_id"] = ("ja_existente", ex) if ex else ("novo", None)
-    existentes = _grupos_existentes(db)
+    existentes = _grupos_existentes(db, sid)
     novos = {}
     for it in itens:
         if it["acao"] in ("novo", "atualizar"):
@@ -150,11 +155,11 @@ def resumir(plan: Planilha, itens: list[dict]) -> dict:
             "rejeitadas": cont["rejeitada"], "cabecalhos_ignorados": plan.cabecalhos_ignorados, "avisos": plan.avisos}
 
 
-def persistir(db: Connection, usuario_id: int, nome: str, sha: str, tamanho: int, plan: Planilha, itens: list[dict]) -> tuple[int, dict]:
+def persistir(db: Connection, sid: int, usuario_id: int, nome: str, sha: str, tamanho: int, plan: Planilha, itens: list[dict]) -> tuple[int, dict]:
     resumo = resumir(plan, itens)
-    iid = db.execute(text("INSERT INTO importacoes (usuario_id, nome_arquivo, sha256, tamanho, status, resumo, criada_em) "
-                          "VALUES (:u, :n, :s, :t, 'previa', :r, :now) RETURNING id"),
-                     {"u": usuario_id, "n": nome, "s": sha, "t": tamanho, "r": json.dumps(resumo), "now": timeutil.now()}).scalar_one()
+    iid = db.execute(text("INSERT INTO importacoes (sindicato_id, usuario_id, nome_arquivo, sha256, tamanho, status, resumo, criada_em) "
+                          "VALUES (:sid, :u, :n, :s, :t, 'previa', :r, :now) RETURNING id"),
+                     {"sid": sid, "u": usuario_id, "n": nome, "s": sha, "t": tamanho, "r": json.dumps(resumo), "now": timeutil.now()}).scalar_one()
     db.execute(text("INSERT INTO importacao_linhas (importacao_id, linha, acao, revisao, dados, motivos, avisos, erros, alteracoes, mantida_linha, empresa_id) "
                     "VALUES (:i, :l, :a, :rev, :d, :m, :av, :e, :alt, :man, :emp)"),
                [{"i": iid, "l": x["linha"], "a": x["acao"], "rev": int(bool(x["motivos"])), "d": json.dumps(x["dados"]),
@@ -163,19 +168,20 @@ def persistir(db: Connection, usuario_id: int, nome: str, sha: str, tamanho: int
     return iid, resumo
 
 
-def executar(db: Connection, imp_id: int, modo: str, uid: int) -> dict:
+def executar(db: Connection, sid: int, imp_id: int, modo: str, uid: int) -> dict:
     """Roda dentro de UMA transação: ou aplica tudo, ou nada. Reavalia cada linha contra o banco AGORA
     (a prévia pode ter ficado velha) e nunca confia no que foi decidido na prévia."""
     r = {"criadas": 0, "criadas_para_revisao": 0, "atualizadas": 0, "sem_alteracao": 0, "ja_existentes": 0,
          "ignoradas_pelo_modo": 0, "rejeitadas": 0, "duplicadas_descartadas": 0, "grupos_criados": 0}
-    for a, c in db.execute(text("SELECT acao, count(*) FROM importacao_linhas WHERE importacao_id=:i AND acao IN ('rejeitada','duplicada') GROUP BY acao"), {"i": imp_id}):
+    for a, c in db.execute(text("SELECT acao, count(*) FROM importacao_linhas WHERE importacao_id=:i AND acao IN ('rejeitada','duplicada') AND importacao_id IN (SELECT id FROM importacoes WHERE id=:i AND sindicato_id=:sid) GROUP BY acao"), {"i": imp_id, "sid": sid}):
         r["rejeitadas" if a == "rejeitada" else "duplicadas_descartadas"] += c
-    sem_cnpj = _chaves_sem_cnpj(db)
-    linhas = db.execute(text("SELECT dados, motivos FROM importacao_linhas WHERE importacao_id=:i AND acao IN ('novo','atualizar') ORDER BY linha"),
-                        {"i": imp_id}).all()
+    sem_cnpj = _chaves_sem_cnpj(db, sid)
+    linhas = db.execute(text("SELECT dados, motivos FROM importacao_linhas WHERE importacao_id=:i AND acao IN ('novo','atualizar') "
+                        "AND importacao_id IN (SELECT id FROM importacoes WHERE id=:i AND sindicato_id=:sid) ORDER BY linha"),
+                        {"i": imp_id, "sid": sid}).all()
     for dados_js, motivos_js in linhas:
         d, motivos = json.loads(dados_js), json.loads(motivos_js)
-        atual = db.execute(text(BUSCA_POR_CNPJ), {"c": d["cnpj"]}).mappings().first() if d["cnpj"] else None
+        atual = db.execute(text(BUSCA_POR_CNPJ), {"c": d["cnpj"], "sid": sid}).mappings().first() if d["cnpj"] else None
         if atual:
             if atual["deleted_at"]:
                 r["rejeitadas"] += 1
@@ -184,7 +190,7 @@ def executar(db: Connection, imp_id: int, modo: str, uid: int) -> dict:
             else:
                 atual = dict(atual)
                 novo, alt = calcular_mudancas(atual, d)
-                ext = extras(db, atual, d)
+                ext = extras(db, sid, atual, d)
                 if not alt and not ext:
                     r["sem_alteracao"] += 1
                     continue
@@ -193,10 +199,11 @@ def executar(db: Connection, imp_id: int, modo: str, uid: int) -> dict:
                     db.execute(text(UPDATE_EMPRESA), {**novo, "emails_adicionais": json.dumps(novo["emails_adicionais"]),
                                "numero_base": d["numero_base"] if "numero" in alt else _nb(atual["numero"]), "end": end,
                                "desat": int(bool(atual["geocode_desatualizada"]) or (end and atual["latitude"] is not None)),
-                               "uid": uid, "id": atual["id"]})
+                               "uid": uid, "id": atual["id"], "sid": sid})
                 else:
-                    db.execute(text("UPDATE empresas SET version = version + 1, updated_by = :u WHERE id = :i"), {"u": uid, "i": atual["id"]})
-                aplicar_extras(db, atual["id"], d, r)
+                    db.execute(text("UPDATE empresas SET version = version + 1, updated_by = :u WHERE id = :i AND sindicato_id = :sid"),
+                               {"u": uid, "i": atual["id"], "sid": sid})
+                aplicar_extras(db, sid, atual["id"], d, r)
                 r["atualizadas"] += 1
             continue
         chave = rules.chave_sem_cnpj(d)
@@ -206,8 +213,8 @@ def executar(db: Connection, imp_id: int, modo: str, uid: int) -> dict:
             r["ignoradas_pelo_modo"] += 1
         else:
             eid = db.execute(text(INSERT_EMPRESA), {**d, "emails_adicionais": json.dumps(d["emails_adicionais"]), "rev": int(bool(motivos)),
-                             "motivos": json.dumps(motivos), "imp": imp_id, "uid": uid}).scalar_one()
-            aplicar_extras(db, eid, d, r)
+                             "motivos": json.dumps(motivos), "imp": imp_id, "uid": uid, "sid": sid}).scalar_one()
+            aplicar_extras(db, sid, eid, d, r)
             if not d["cnpj"]:
                 sem_cnpj[chave] = -1
             r["criadas"] += 1

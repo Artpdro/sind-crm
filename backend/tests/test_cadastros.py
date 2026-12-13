@@ -45,7 +45,7 @@ def test_nao_admin_nao_ve_inativos_mesmo_pedindo(login):
     from app.db import get_engine
     from app.security.passwords import hash_password
     with get_engine().begin() as db:
-        db.execute(text("INSERT INTO users (username, role, password_hash) VALUES ('op2','comum',:h)"), {"h": hash_password(PASSWORD)})
+        db.execute(text("INSERT INTO users (username, role, sindicato_id, password_hash) VALUES ('op2','comum',1,:h)"), {"h": hash_password(PASSWORD)})
     o = TestClient(app, base_url="http://localhost:5173")
     r = o.post("/api/auth/login", json={"username": "op2", "password": PASSWORD}, headers=ORIGIN)
     assert "Pendente" not in {x["nome"] for x in o.get("/api/cadastros/situacoes?todas=true").json()}

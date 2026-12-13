@@ -18,10 +18,9 @@ from app import timeutil
 from app.config import get_settings
 from app.db import get_db
 from app.modules.audit import service as audit
-from app.security import permissions, ratelimit, sessions
+from app.security import permissions, ratelimit
 
 router = APIRouter(prefix="/api/empresas", tags=["anexos"])
-so_admin = permissions.so_admin
 
 MAX_POR_INTERACAO = 20
 # Imagens que o navegador mostra direto (prévia na tela). HEIC (iPhone) é aceito, mas só para baixar.
@@ -68,23 +67,26 @@ def _tipo_pelo_conteudo(data: bytes) -> str | None:
     return None
 
 
-def _interacao(db: Connection, empresa_id: int, interacao_id: int):
+def _interacao(db: Connection, sid: int, empresa_id: int, interacao_id: int):
+    # A interação e a empresa precisam ser do sindicato: de outro sindicato responde 404, como se não existisse.
     row = db.execute(text(
-        "SELECT i.id FROM interacoes i JOIN empresas e ON e.id = i.empresa_id "
-        "WHERE i.id = :i AND i.empresa_id = :e AND e.deleted_at IS NULL"), {"i": interacao_id, "e": empresa_id}).first()
+        "SELECT i.id FROM interacoes i JOIN empresas e ON e.id = i.empresa_id AND e.sindicato_id = i.sindicato_id "
+        "WHERE i.id = :i AND i.empresa_id = :e AND i.sindicato_id = :sid AND e.deleted_at IS NULL"),
+        {"i": interacao_id, "e": empresa_id, "sid": sid}).first()
     if not row:
         raise HTTPException(status_code=404, detail="Interação não encontrada.")
 
 
-def anexos_das_interacoes(db: Connection, ids: list[int]) -> dict[int, list[dict]]:
+def anexos_das_interacoes(db: Connection, sid: int, ids: list[int]) -> dict[int, list[dict]]:
     """Metadados (sem o conteúdo) dos anexos de várias interações, para a listagem do histórico."""
     if not ids:
         return {}
     marcadores = ", ".join(f":i{n}" for n in range(len(ids)))
     rows = db.execute(text(  # nosec B608 (marcadores :iN gerados pelo código; valores como parâmetros)
         f"SELECT a.id, a.interacao_id, a.nome, a.mime, a.tamanho, a.created_at, u.username AS usuario "  # nosec B608
-        f"FROM interacao_anexos a JOIN users u ON u.id = a.usuario_id WHERE a.interacao_id IN ({marcadores}) ORDER BY a.id"),
-        {f"i{n}": v for n, v in enumerate(ids)}).mappings().all()
+        f"FROM interacao_anexos a JOIN users u ON u.id = a.usuario_id "  # nosec B608
+        f"JOIN interacoes i ON i.id = a.interacao_id WHERE i.sindicato_id = :sid AND a.interacao_id IN ({marcadores}) ORDER BY a.id"),
+        {"sid": sid, **{f"i{n}": v for n, v in enumerate(ids)}}).mappings().all()
     saida: dict[int, list[dict]] = {}
     for r in rows:
         d = dict(r)
@@ -95,10 +97,11 @@ def anexos_das_interacoes(db: Connection, ids: list[int]) -> dict[int, list[dict
 
 @router.post("/{empresa_id}/interacoes/{interacao_id}/anexos", status_code=201)
 def enviar_anexo(empresa_id: int, interacao_id: int, request: Request, arquivo: UploadFile = File(...),
-                 user=Depends(permissions.pode_escrever), db: Connection = Depends(get_db)):
+                 ctx=Depends(permissions.ctx_escrever), db: Connection = Depends(get_db)):
     s = get_settings()
-    _interacao(db, empresa_id, interacao_id)
-    if not ratelimit.allow(db, "anexo_upload", str(user.user_id), 120, 3600):
+    sid = ctx.sindicato_id
+    _interacao(db, sid, empresa_id, interacao_id)
+    if not ratelimit.allow(db, "anexo_upload", str(ctx.user_id), 120, 3600):
         db.commit()
         raise HTTPException(status_code=429, detail="Muitos envios de anexos. Aguarde um pouco antes de tentar de novo.")
     qtd = db.execute(text("SELECT count(*) FROM interacao_anexos WHERE interacao_id = :i"), {"i": interacao_id}).scalar_one()
@@ -115,8 +118,8 @@ def enviar_anexo(empresa_id: int, interacao_id: int, request: Request, arquivo: 
     mime = _tipo_pelo_conteudo(data)
     nome = _nome_seguro(arquivo.filename)
     if not mime:
-        audit.record(db, request, "anexo_recusado", user_id=user.user_id, username=user.username, entity_type="empresa",
-                     entity_id=empresa_id, details={"interacao_id": interacao_id, "tamanho": len(data)})
+        audit.record(db, request, "anexo_recusado", user_id=ctx.user_id, username=ctx.username, entity_type="empresa",
+                     entity_id=empresa_id, sindicato_id=sid, details={"interacao_id": interacao_id, "tamanho": len(data)})
         db.commit()
         raise HTTPException(status_code=422, detail=f"Tipo de arquivo não aceito. Envie {TIPOS_ACEITOS}.")
     if not nome.lower().endswith(EXTENSOES[mime]):  # extensão errada ou ausente: corrige para a do conteúdo real
@@ -124,20 +127,23 @@ def enviar_anexo(empresa_id: int, interacao_id: int, request: Request, arquivo: 
     aid = db.execute(text(
         "INSERT INTO interacao_anexos (interacao_id, empresa_id, usuario_id, nome, mime, tamanho, sha256, conteudo, created_at) "
         "VALUES (:i, :e, :u, :n, :m, :t, :h, :c, :now) RETURNING id"),
-        {"i": interacao_id, "e": empresa_id, "u": user.user_id, "n": nome, "m": mime, "t": len(data),
+        {"i": interacao_id, "e": empresa_id, "u": ctx.user_id, "n": nome, "m": mime, "t": len(data),
          "h": hashlib.sha256(data).hexdigest(), "c": data, "now": timeutil.now()}).scalar_one()
-    audit.record(db, request, "anexo_adicionado", user_id=user.user_id, username=user.username, entity_type="empresa",
-                 entity_id=empresa_id, details={"interacao_id": interacao_id, "anexo_id": aid, "tipo": mime, "tamanho": len(data)})
+    audit.record(db, request, "anexo_adicionado", user_id=ctx.user_id, username=ctx.username, entity_type="empresa",
+                 entity_id=empresa_id, sindicato_id=sid, details={"interacao_id": interacao_id, "anexo_id": aid, "tipo": mime, "tamanho": len(data)})
     db.commit()
     return {"id": aid, "nome": nome, "mime": mime, "tamanho": len(data), "imagem": mime in MOSTRA_NA_TELA}
 
 
 @router.get("/{empresa_id}/anexos/{anexo_id}")
-def abrir_anexo(empresa_id: int, anexo_id: int, baixar: bool = Query(False), user=Depends(sessions.current_user),
+def abrir_anexo(empresa_id: int, anexo_id: int, baixar: bool = Query(False), ctx=Depends(permissions.ctx_ver),
                 db: Connection = Depends(get_db)):
     row = db.execute(text(
-        "SELECT a.nome, a.mime, a.conteudo FROM interacao_anexos a JOIN empresas e ON e.id = a.empresa_id "
-        "WHERE a.id = :a AND a.empresa_id = :e AND e.deleted_at IS NULL"), {"a": anexo_id, "e": empresa_id}).mappings().first()
+        "SELECT a.nome, a.mime, a.conteudo FROM interacao_anexos a "
+        "JOIN interacoes i ON i.id = a.interacao_id AND i.empresa_id = a.empresa_id "
+        "JOIN empresas e ON e.id = i.empresa_id AND e.sindicato_id = i.sindicato_id "
+        "WHERE a.id = :a AND a.empresa_id = :e AND e.sindicato_id = :sid AND e.deleted_at IS NULL"),
+        {"a": anexo_id, "e": empresa_id, "sid": ctx.sindicato_id}).mappings().first()
     if not row:
         raise HTTPException(status_code=404, detail="Anexo não encontrado.")
     modo = "inline" if row["mime"] in MOSTRA_NA_TELA and not baixar else "attachment"
@@ -149,12 +155,16 @@ def abrir_anexo(empresa_id: int, anexo_id: int, baixar: bool = Query(False), use
 
 
 @router.delete("/{empresa_id}/anexos/{anexo_id}", status_code=204)
-def remover_anexo(empresa_id: int, anexo_id: int, request: Request, user=Depends(so_admin), db: Connection = Depends(get_db)):
-    row = db.execute(text("SELECT interacao_id, nome, sha256 FROM interacao_anexos WHERE id = :a AND empresa_id = :e"),
-                     {"a": anexo_id, "e": empresa_id}).mappings().first()
+def remover_anexo(empresa_id: int, anexo_id: int, request: Request, ctx=Depends(permissions.ctx_admin), db: Connection = Depends(get_db)):
+    sid = ctx.sindicato_id
+    row = db.execute(text("SELECT a.interacao_id, a.nome, a.sha256 FROM interacao_anexos a "
+                          "JOIN interacoes i ON i.id = a.interacao_id AND i.empresa_id = a.empresa_id "
+                          "JOIN empresas e ON e.id = i.empresa_id AND e.sindicato_id = i.sindicato_id "
+                          "WHERE a.id = :a AND a.empresa_id = :e AND e.sindicato_id = :sid"),
+                     {"a": anexo_id, "e": empresa_id, "sid": sid}).mappings().first()
     if not row:
         raise HTTPException(status_code=404, detail="Anexo não encontrado.")
     db.execute(text("DELETE FROM interacao_anexos WHERE id = :a"), {"a": anexo_id})
-    audit.record(db, request, "anexo_removido", user_id=user.user_id, username=user.username, entity_type="empresa",
-                 entity_id=empresa_id, details={"interacao_id": row["interacao_id"], "anexo_id": anexo_id, "sha256": row["sha256"]})
+    audit.record(db, request, "anexo_removido", user_id=ctx.user_id, username=ctx.username, entity_type="empresa",
+                 entity_id=empresa_id, sindicato_id=sid, details={"interacao_id": row["interacao_id"], "anexo_id": anexo_id, "sha256": row["sha256"]})
     db.commit()

@@ -34,7 +34,7 @@ def item(lat=-7.94, lon=-34.87, rank=30, house="100", cidade="Paulista", uf="BR-
 
 
 def emp(db, nome="E", **kw):
-    cols = {"nome": nome, "rua": "Rua Marcondes", "numero": "100", "numero_base": 100, "cidade": "Paulista", "estado": "PE",
+    cols = {"sindicato_id": 1, "nome": nome, "rua": "Rua Marcondes", "numero": "100", "numero_base": 100, "cidade": "Paulista", "estado": "PE",
             "cep": "53401000", **kw}
     return db.execute(text(f"INSERT INTO empresas ({', '.join(cols)}) VALUES ({', '.join(':' + k for k in cols)}) RETURNING id"), cols).scalar_one()  # noqa: S608
 
@@ -198,7 +198,7 @@ def test_localizada_grava_coordenadas_e_status(owner_engine):
     with owner_engine.begin() as db:
         i = emp(db)
     with owner_engine.connect() as db:
-        assert svc.processar_empresa(db, FakeGeo(), i) == "localizado"
+        assert svc.processar_empresa(db, 1, FakeGeo(), i) == "localizado"
     with owner_engine.begin() as db:
         e = linha(db, i)
     assert (e["latitude"], e["longitude"], e["geocode_status"], e["geocode_precisao"]) == (-7.94, -34.87, "localizado", "endereco")
@@ -210,12 +210,12 @@ def test_so_a_rua_e_localizado_aproximado_e_cidade_divergente_vira_revisao(owner
         a, b = emp(db, "A"), emp(db, "B", rua="Rua Outra")
     geo = FakeGeo(lambda c: [item(house=None, rank=26, addresstype="road")] if "100" not in c.get("street", "") else [])
     with owner_engine.connect() as db:
-        assert svc.processar_empresa(db, geo, a) == "localizado"      # o OSM quase nunca tem o número: pela rua já vale
+        assert svc.processar_empresa(db, 1, geo, a) == "localizado"      # o OSM quase nunca tem o número: pela rua já vale
     with owner_engine.begin() as db:
         assert "Aproximada pela rua" in linha(db, a)["geocode_erro"]
     geo2 = FakeGeo(lambda c: [item(cidade="Recife")])
     with owner_engine.connect() as db:
-        assert svc.processar_empresa(db, geo2, b) == "revisao"
+        assert svc.processar_empresa(db, 1, geo2, b) == "revisao"
     with owner_engine.begin() as db:
         assert linha(db, a)["geocode_precisao"] == "rua" and linha(db, a)["latitude"] is not None
         assert linha(db, b)["geocode_status"] == "revisao"
@@ -225,7 +225,7 @@ def test_nao_encontrada_continua_cadastrada(owner_engine):
     with owner_engine.begin() as db:
         i = emp(db)
     with owner_engine.connect() as db:
-        assert svc.processar_empresa(db, FakeGeo(lambda c: []), i) == "nao_encontrado"
+        assert svc.processar_empresa(db, 1, FakeGeo(lambda c: []), i) == "nao_encontrado"
     with owner_engine.begin() as db:
         e = linha(db, i)
     assert e["geocode_status"] == "nao_encontrado" and e["latitude"] is None and e["geocode_erro"] and e["nome"] == "E"
@@ -236,7 +236,7 @@ def test_cascata_tenta_proxima_consulta_se_a_primeira_falha(owner_engine):
         i = emp(db)
     geo = FakeGeo(lambda c: [] if c.get("street", "").startswith("100") else [item(house=None, rank=26, addresstype="road")])
     with owner_engine.connect() as db:
-        assert svc.processar_empresa(db, geo, i) == "localizado"
+        assert svc.processar_empresa(db, 1, geo, i) == "localizado"
     assert len(geo.chamadas) == 2
 
 
@@ -244,7 +244,7 @@ def test_servico_fora_do_ar_nao_muda_nada_e_nao_cacheia(owner_engine):
     with owner_engine.begin() as db:
         i = emp(db)
     with owner_engine.connect() as db:
-        assert svc.processar_empresa(db, FakeGeo(lambda c: GeocoderIndisponivel("x")), i) == "indisponivel"
+        assert svc.processar_empresa(db, 1, FakeGeo(lambda c: GeocoderIndisponivel("x")), i) == "indisponivel"
     with owner_engine.begin() as db:
         assert linha(db, i)["geocode_status"] == "pendente" and linha(db, i)["geocode_tentativas"] == 0
         assert db.execute(text("SELECT count(*) FROM geocode_cache")).scalar_one() == 0
@@ -257,7 +257,7 @@ def test_cache_evita_consulta_repetida_inclusive_negativa(owner_engine):
     geo = FakeGeo(lambda cs: [] if "Inexistente" in cs.get("street", "") else [item()])
     with owner_engine.connect() as db:
         for i in (a, b, c, d):
-            svc.processar_empresa(db, geo, i)
+            svc.processar_empresa(db, 1, geo, i)
     ruas = [x.get("street") for x in geo.chamadas]
     assert ruas.count("100 Rua Marcondes") == 1 and ruas.count("100 Rua Inexistente") == 1 and ruas.count("Rua Inexistente") == 1
 
@@ -271,7 +271,7 @@ def test_endereco_alterado_durante_a_consulta_nao_grava_resultado_velho(owner_en
             db.execute(text("UPDATE empresas SET rua='Rua NOVA' WHERE id=:i"), {"i": i})
         return [item()]
     with owner_engine.connect() as db:
-        assert svc.processar_empresa(db, FakeGeo(mexe), i) == "pulada"
+        assert svc.processar_empresa(db, 1, FakeGeo(mexe), i) == "pulada"
     with owner_engine.begin() as db:
         assert linha(db, i)["latitude"] is None and linha(db, i)["geocode_status"] == "pendente"
 
@@ -280,18 +280,18 @@ def test_localizacao_anterior_preservada_ate_haver_uma_nova_valida(owner_engine)
     with owner_engine.begin() as db:
         i = emp(db, latitude=-8.0, longitude=-34.9, geocode_status="localizado", geocode_desatualizada=1, geocode_precisao="endereco")
     with owner_engine.connect() as db:
-        assert svc.processar_empresa(db, FakeGeo(lambda c: GeocoderIndisponivel("x")), i) == "indisponivel"
+        assert svc.processar_empresa(db, 1, FakeGeo(lambda c: GeocoderIndisponivel("x")), i) == "indisponivel"
     with owner_engine.begin() as db:
         e = linha(db, i)
         assert (e["latitude"], e["longitude"], e["geocode_desatualizada"]) == (-8.0, -34.9, 1)
     with owner_engine.connect() as db:
-        assert svc.processar_empresa(db, FakeGeo(lambda c: []), i) == "revisao"       # não achou o novo endereço
+        assert svc.processar_empresa(db, 1, FakeGeo(lambda c: []), i) == "revisao"       # não achou o novo endereço
     with owner_engine.begin() as db:
         e = linha(db, i)
         assert (e["latitude"], e["longitude"]) == (-8.0, -34.9) and e["geocode_status"] == "revisao" and e["geocode_erro"]
     with owner_engine.connect() as db:
-        svc.esquecer_negativos(db, svc.carregar(db, i))     # (o pedido de nova geocodificação faz isto)
-        assert svc.processar_empresa(db, FakeGeo(lambda c: [item(lat=-7.5, lon=-34.8)]), i) == "localizado"
+        svc.esquecer_negativos(db, svc.carregar(db, 1, i))     # (o pedido de nova geocodificação faz isto)
+        assert svc.processar_empresa(db, 1, FakeGeo(lambda c: [item(lat=-7.5, lon=-34.8)]), i) == "localizado"
     with owner_engine.begin() as db:
         e = linha(db, i)
         assert (e["latitude"], e["longitude"], e["geocode_desatualizada"]) == (-7.5, -34.8, 0)  # só agora troca
@@ -301,24 +301,24 @@ def test_resposta_negativa_expira_e_pode_ser_esquecida(owner_engine):
     with owner_engine.begin() as db:
         i = emp(db)
     with owner_engine.connect() as db:
-        svc.processar_empresa(db, FakeGeo(lambda c: []), i)
+        svc.processar_empresa(db, 1, FakeGeo(lambda c: []), i)
     geo = FakeGeo()
     with owner_engine.connect() as db:
-        assert svc.processar_empresa(db, geo, i) == "nao_encontrado" and geo.chamadas == []     # cache negativo vale
+        assert svc.processar_empresa(db, 1, geo, i) == "nao_encontrado" and geo.chamadas == []     # cache negativo vale
     with owner_engine.begin() as db:
         db.execute(text("UPDATE geocode_cache SET criado_em='2000-01-01 00:00:00.000'"))        # venceu
     with owner_engine.connect() as db:
-        assert svc.processar_empresa(db, geo, i) == "localizado" and geo.chamadas
+        assert svc.processar_empresa(db, 1, geo, i) == "localizado" and geo.chamadas
 
 
 def test_retentar_falhas_consulta_o_servico_de_novo(owner_engine):
     with owner_engine.begin() as db:
         i = emp(db)
     with owner_engine.connect() as db:
-        svc.processar_lote(db, FakeGeo(lambda c: []), 5)
+        svc.processar_lote(db, 1, FakeGeo(lambda c: []), 5)
     geo = FakeGeo()
     with owner_engine.connect() as db:
-        assert svc.processar_lote(db, geo, 5, retentar_falhas=True)["localizado"] == 1 and geo.chamadas
+        assert svc.processar_lote(db, 1, geo, 5, retentar_falhas=True)["localizado"] == 1 and geo.chamadas
 
 
 # ───────── Lote e trava ─────────
@@ -331,12 +331,12 @@ def test_lote_processa_so_pendentes_e_desatualizadas(owner_engine):
         ex = emp(db, "excluida", deleted_at="2026-01-01 00:00:00.000")
     geo = FakeGeo()
     with owner_engine.connect() as db:
-        r = svc.processar_lote(db, geo, 25)
+        r = svc.processar_lote(db, 1, geo, 25)
     assert r["localizado"] == 2
     with owner_engine.begin() as db:
         assert linha(db, ok)["latitude"] == -8.1 and linha(db, nf)["latitude"] is None and linha(db, ex)["latitude"] is None
     with owner_engine.connect() as db:
-        assert svc.processar_lote(db, geo, 25, retentar_falhas=True)["localizado"] == 1   # agora a "não encontrada"
+        assert svc.processar_lote(db, 1, geo, 25, retentar_falhas=True)["localizado"] == 1   # agora a "não encontrada"
 
 
 def test_lote_para_apos_erros_seguidos(owner_engine):
@@ -345,7 +345,7 @@ def test_lote_para_apos_erros_seguidos(owner_engine):
             emp(db, f"E{n}", rua=f"Rua {n}")
     geo = FakeGeo(lambda c: GeocoderIndisponivel("x"))
     with owner_engine.connect() as db:
-        r = svc.processar_lote(db, geo, 25)
+        r = svc.processar_lote(db, 1, geo, 25)
     assert r["interrompido"] is True and len(geo.chamadas) == 3 and r["indisponivel"] == 3
 
 
@@ -354,7 +354,7 @@ def test_trava_so_um_geocodificador_por_vez(owner_engine):
         assert svc.adquirir(a, "api") is True
         assert svc.adquirir(b, "cli") is False
         assert svc.adquirir(a, "api") is True               # quem tem a trava renova
-        assert svc.processar_lote(b, FakeGeo(), 5, holder="cli") == {"ocupado": True}
+        assert svc.processar_lote(b, 1, FakeGeo(), 5, holder="cli") == {"ocupado": True}
         svc.liberar(a, "api")
         assert svc.adquirir(b, "cli") is True
         owner = owner_engine
@@ -369,7 +369,7 @@ def test_trava_e_liberada_mesmo_se_der_erro_inesperado(owner_engine):
         emp(db)
     with owner_engine.connect() as db:
         with pytest.raises(RuntimeError):
-            svc.processar_lote(db, FakeGeo(lambda c: (_ for _ in ()).throw(RuntimeError("bug"))), 5)
+            svc.processar_lote(db, 1, FakeGeo(lambda c: (_ for _ in ()).throw(RuntimeError("bug"))), 5)
         assert svc.adquirir(db, "depois") is True
 
 
@@ -485,7 +485,7 @@ def test_pedir_nova_geocodificacao_ignora_resposta_negativa_antiga(login, owner_
     with owner_engine.begin() as db:
         i = emp(db)
     with owner_engine.connect() as db:
-        svc.processar_empresa(db, FakeGeo(lambda cs: []), i)
+        svc.processar_empresa(db, 1, FakeGeo(lambda cs: []), i)
     geo = FakeGeo()
     monkeypatch.setattr(svc, "criar_geocoder", lambda: geo)
     c.post(f"/api/empresas/{i}/geocodificar", headers=h)

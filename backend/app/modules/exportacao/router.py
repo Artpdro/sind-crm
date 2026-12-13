@@ -31,15 +31,15 @@ def _resp(conteudo: bytes, tipo: str, nome: str) -> Response:
                                                         "X-Content-Type-Options": "nosniff"})
 
 
-def _criterios(db: Connection, f: Filtros) -> list[tuple[str, str]]:
-    c = _criterios_empresas(db, f)
+def _criterios(db: Connection, sid: int, f: Filtros) -> list[tuple[str, str]]:
+    c = _criterios_empresas(db, sid, f)
     if f.asaas:
         c.append(("Cobranças habilitadas", "Sim" if f.asaas == "sim" else "Não"))
     return c
 
 
-def _limite(db: Connection, user, bucket: str):
-    if not ratelimit.allow(db, bucket, str(user.user_id), 30, 3600):
+def _limite(db: Connection, ctx, bucket: str):
+    if not ratelimit.allow(db, bucket, str(ctx.user_id), 30, 3600):
         raise HTTPException(status_code=429, detail="Muitas exportações em pouco tempo. Aguarde alguns minutos.")
 
 
@@ -48,50 +48,51 @@ def _filtros_usados(f: Filtros) -> list[str]:
 
 
 @router.get("/empresas.xlsx")
-def lista_xlsx(request: Request, f: Filtros = Depends(filtros_query), user=Depends(permissions.pode_exportar), db: Connection = Depends(get_db)):
-    _limite(db, user, "exp_xlsx")
-    itens, total = dados.empresas_filtradas(db, f)
+def lista_xlsx(request: Request, f: Filtros = Depends(filtros_query), ctx=Depends(permissions.ctx_exportar), db: Connection = Depends(get_db)):
+    _limite(db, ctx, "exp_xlsx")
+    itens, total = dados.empresas_filtradas(db, ctx.sindicato_id, f)
     if not itens:
         raise HTTPException(status_code=404, detail="Nenhuma empresa encontrada para esta busca.")
-    conteudo = xlsx.gerar(titulo="Lista de empresas", criterios=_criterios(db, f), empresas=itens, totais=dados.totais(itens), usuario=user.username, agora=_agora())
-    audit.record(db, request, "exportacao_empresas_xlsx", user_id=user.user_id, username=user.username, details={"empresas": len(itens), "filtros": _filtros_usados(f)})
+    conteudo = xlsx.gerar(titulo="Lista de empresas", criterios=_criterios(db, ctx.sindicato_id, f), empresas=itens, totais=dados.totais(itens), usuario=ctx.username, agora=_agora(), sindicato=ctx.sindicato_nome)
+    audit.record(db, request, "exportacao_empresas_xlsx", user_id=ctx.user_id, username=ctx.username, sindicato_id=ctx.sindicato_id, details={"empresas": len(itens), "filtros": _filtros_usados(f)})
     db.commit()
     return _resp(conteudo, XLSX, f"empresas-{_stamp()}.xlsx")
 
 
 @router.get("/empresas.pdf")
-def lista_pdf(request: Request, f: Filtros = Depends(filtros_query), user=Depends(permissions.pode_exportar), db: Connection = Depends(get_db)):
-    _limite(db, user, "exp_pdf_lista")
-    itens, total = dados.empresas_filtradas(db, f, limite=MAX_PDF_LISTA + 1)
+def lista_pdf(request: Request, f: Filtros = Depends(filtros_query), ctx=Depends(permissions.ctx_exportar), db: Connection = Depends(get_db)):
+    _limite(db, ctx, "exp_pdf_lista")
+    itens, total = dados.empresas_filtradas(db, ctx.sindicato_id, f, limite=MAX_PDF_LISTA + 1)
     if not itens:
         raise HTTPException(status_code=404, detail="Nenhuma empresa encontrada para esta busca.")
     if total > MAX_PDF_LISTA:
         raise HTTPException(status_code=422, detail=f"Esta busca tem {total} empresas e o PDF comporta até {MAX_PDF_LISTA}. Refine os filtros ou exporte em Excel.")
-    conteudo = pdf_lista.gerar(titulo="Lista de empresas", criterios=_criterios(db, f), empresas=itens, total=total, totais=dados.totais(itens),
-                               usuario=user.username, agora=_agora())
-    audit.record(db, request, "exportacao_empresas_pdf", user_id=user.user_id, username=user.username, details={"empresas": len(itens), "filtros": _filtros_usados(f)})
+    conteudo = pdf_lista.gerar(titulo="Lista de empresas", criterios=_criterios(db, ctx.sindicato_id, f), empresas=itens, total=total, totais=dados.totais(itens),
+                               usuario=ctx.username, agora=_agora(), sindicato=ctx.sindicato_nome)
+    audit.record(db, request, "exportacao_empresas_pdf", user_id=ctx.user_id, username=ctx.username, sindicato_id=ctx.sindicato_id, details={"empresas": len(itens), "filtros": _filtros_usados(f)})
     db.commit()
     return _resp(conteudo, "application/pdf", f"empresas-{_stamp()}.pdf")
 
 
 @router.get("/empresas/{empresa_id}/resumo.pdf")
-def resumo_pdf(empresa_id: int, request: Request, user=Depends(permissions.pode_exportar), db: Connection = Depends(get_db)):
-    _limite(db, user, "exp_resumo")
-    e = csvc.carregar(db, empresa_id)
+def resumo_pdf(empresa_id: int, request: Request, ctx=Depends(permissions.ctx_exportar), db: Connection = Depends(get_db)):
+    _limite(db, ctx, "exp_resumo")
+    sid = ctx.sindicato_id
+    e = csvc.carregar(db, sid, empresa_id)
     if not e:
         raise HTTPException(status_code=404, detail="Empresa não encontrada.")
-    f = fin.resumo_por_empresa(db, [empresa_id])[empresa_id]
-    cobrancas = asvc.listar_cobrancas(db, empresa_id)
-    hist = asvc.historico(db, empresa_id, 200)
-    total_i = db.execute(text("SELECT count(*) FROM interacoes WHERE empresa_id = :e"), {"e": empresa_id}).scalar_one()
+    f = fin.resumo_por_empresa(db, sid, [empresa_id])[empresa_id]
+    cobrancas = asvc.listar_cobrancas(db, sid, empresa_id)
+    hist = asvc.historico(db, sid, empresa_id, 200)
+    total_i = db.execute(text("SELECT count(*) FROM interacoes WHERE empresa_id = :e AND sindicato_id = :sid"), {"e": empresa_id, "sid": sid}).scalar_one()
     rows = db.execute(text("SELECT i.id, i.tipo, i.descricao, i.data_interacao, u.username AS usuario FROM interacoes i JOIN users u ON u.id = i.usuario_id "
-                           "WHERE i.empresa_id = :e ORDER BY i.data_interacao DESC, i.id DESC LIMIT 30"), {"e": empresa_id}).mappings().all()
+                           "WHERE i.empresa_id = :e AND i.sindicato_id = :sid ORDER BY i.data_interacao DESC, i.id DESC LIMIT 30"), {"e": empresa_id, "sid": sid}).mappings().all()
     inter = [dict(r) for r in rows]
-    anex = anexos_das_interacoes(db, [i["id"] for i in inter])
+    anex = anexos_das_interacoes(db, sid, [i["id"] for i in inter])
     for i in inter:
         i["anexos"] = anex.get(i["id"], [])
     conteudo = pdf_resumo.gerar(e=e, fin=f, cobrancas=cobrancas, historico=hist, interacoes=inter, n_interacoes=total_i,
-                                totais_fin=asvc.resumo_financeiro(db, empresa_id), usuario=user.username, agora=_agora())
-    audit.record(db, request, "exportacao_resumo_empresa", user_id=user.user_id, username=user.username, entity_type="empresa", entity_id=empresa_id)
+                                totais_fin=asvc.resumo_financeiro(db, sid, empresa_id), usuario=ctx.username, agora=_agora(), sindicato=ctx.sindicato_nome)
+    audit.record(db, request, "exportacao_resumo_empresa", user_id=ctx.user_id, username=ctx.username, entity_type="empresa", entity_id=empresa_id, sindicato_id=sid)
     db.commit()
     return _resp(conteudo, "application/pdf", f"resumo-empresa-{empresa_id}-{_stamp()}.pdf")

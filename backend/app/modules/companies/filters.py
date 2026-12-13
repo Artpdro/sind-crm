@@ -80,8 +80,9 @@ def _cond_campo(tipo: str, valor: str, n: int, p: dict) -> str:
     return f"unaccent(v.valor_texto) LIKE :{chave}{ESC}"
 
 
-def montar(db: Connection, f: Filtros, ignorar_paridade: bool = False) -> tuple[str, dict]:
-    where, p = ["e.deleted_at IS NULL"], {}
+def montar(db: Connection, f: Filtros, sid: int, ignorar_paridade: bool = False) -> tuple[str, dict]:
+    # O recorte do sindicato é sempre a primeira condição; lista, mapa, PDF e exportação herdam o isolamento.
+    where, p = ["e.sindicato_id = :sid", "e.deleted_at IS NULL"], {"sid": sid}
     if f.q and f.q.strip():
         q = f.q.strip()
         digits = nz.digits_only(q)
@@ -116,13 +117,13 @@ def montar(db: Connection, f: Filtros, ignorar_paridade: bool = False) -> tuple[
     if f.sem_porte and f.porte_id is None:
         where.append("e.porte_id IS NULL")
     if f.asaas:
-        where.append(("EXISTS" if f.asaas == "sim" else "NOT EXISTS") + " (SELECT 1 FROM asaas_clientes ac WHERE ac.empresa_id = e.id AND ac.removido_no_asaas = 0)")  # nosec B608 (fragmentos fixos)
+        where.append(("EXISTS" if f.asaas == "sim" else "NOT EXISTS") + " (SELECT 1 FROM asaas_clientes ac WHERE ac.sindicato_id = e.sindicato_id AND ac.empresa_id = e.id AND ac.removido_no_asaas = 0)")  # nosec B608 (fragmentos fixos)
     if f.financeiro:
         from app.modules.asaas import situacao as fin  # import tardio: evita ciclo companies <-> asaas
         where.append(fin.condicao(f.financeiro))
         p["fin_hoje"] = fin.hoje()
     if f.categoria_id is not None:
-        where.append("EXISTS (SELECT 1 FROM empresa_categorias x WHERE x.empresa_id = e.id AND x.categoria_id = :cat)")
+        where.append("EXISTS (SELECT 1 FROM empresa_categorias x JOIN categorias cx ON cx.id = x.categoria_id WHERE x.empresa_id = e.id AND x.categoria_id = :cat AND cx.sindicato_id = e.sindicato_id)")
         p["cat"] = f.categoria_id
     if f.revisao:
         where.append("e.precisa_revisao = 1")
@@ -133,7 +134,7 @@ def montar(db: Connection, f: Filtros, ignorar_paridade: bool = False) -> tuple[
         m = re.fullmatch(r"([a-z][a-z0-9_]{1,49}):(.{1,200})", item, flags=re.S)
         if not m:
             raise HTTPException(status_code=422, detail="Filtro de campo personalizado inválido (use chave:valor).")
-        d = db.execute(text("SELECT id, tipo FROM campos_personalizados WHERE chave = :c AND ativo = 1"), {"c": m.group(1)}).mappings().first()
+        d = db.execute(text("SELECT id, tipo FROM campos_personalizados WHERE sindicato_id = :sid AND chave = :c AND ativo = 1"), {"sid": sid, "c": m.group(1)}).mappings().first()
         if not d:
             raise HTTPException(status_code=422, detail="Campo personalizado desconhecido no filtro.")
         cond = _cond_campo(d["tipo"], m.group(2).strip(), n, p)

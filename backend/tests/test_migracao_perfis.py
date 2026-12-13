@@ -28,12 +28,12 @@ def test_migra_perfis_preserva_dados_sessoes_e_vinculos(tmp_path):
     eng = create_engine(f"sqlite:///{db}", connect_args={"check_same_thread": False})
     assert schema.init_db(eng) is True
     con = sqlite3.connect(str(db))
-    assert dict(con.execute("SELECT username, role FROM users")) == {"chefe": "admin", "oper": "comum", "vis": "comum"}
+    assert dict(con.execute("SELECT username, role FROM users")) == {"chefe": "superadmin", "oper": "comum", "vis": "comum"}  # v11 -> admin; v12 -> superadmin
     assert con.execute("SELECT count(*) FROM sessions").fetchone()[0] == 3          # DROP não apagou sessões em cascata
     assert con.execute("SELECT created_by FROM empresas WHERE nome='Padaria X'").fetchone()[0] == 2
     assert con.execute("PRAGMA foreign_key_check").fetchall() == []
     assert con.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
-    assert [r[0] for r in con.execute("SELECT version FROM schema_migrations ORDER BY version")][-1] == 11
+    assert [r[0] for r in con.execute("SELECT version FROM schema_migrations ORDER BY version")][-1] == 12
     assert con.execute("SELECT full_name FROM users WHERE username='oper'").fetchone()[0] == "Op"
     # a CHECK nova recusa os perfis antigos, e o trigger de updated_at foi recriado
     for ruim in ("operador", "visualizador", "root"):

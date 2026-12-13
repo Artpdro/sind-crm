@@ -144,8 +144,8 @@ def test_excluir_usuario_regras(login, make_user, owner_engine):
     assert c.delete(f"/api/users/{livre}", headers=h).status_code == 404
     com_hist = make_user("com.historico", "comum")
     with owner_engine.begin() as cn:
-        eid = cn.execute(text("INSERT INTO empresas (nome) VALUES ('E') RETURNING id")).scalar_one()
-        cn.execute(text("INSERT INTO interacoes (empresa_id, usuario_id, tipo, descricao, data_interacao) VALUES (:e,:u,'visita','x','2026-01-01 00:00:00.000')"), {"e": eid, "u": com_hist})
+        eid = cn.execute(text("INSERT INTO empresas (sindicato_id, nome) VALUES (1, 'E') RETURNING id")).scalar_one()
+        cn.execute(text("INSERT INTO interacoes (sindicato_id, empresa_id, usuario_id, tipo, descricao, data_interacao) VALUES (1,:e,:u,'visita','x','2026-01-01 00:00:00.000')"), {"e": eid, "u": com_hist})
     assert c.delete(f"/api/users/{com_hist}", headers=h).status_code == 409                   # tem histórico: só bloquear
 
 

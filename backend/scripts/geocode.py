@@ -22,6 +22,7 @@ ROTULO = {"localizado": "localizada", "revisao": "precisa de revisão", "nao_enc
           "pulada": "pulada", "indisponivel": "serviço indisponível"}
 
 
+# Script do operador do servidor: sid None = todos os sindicatos (cada linha é gravada com o sindicato dela).
 def main(argv=None, geo=None, saida=print) -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--limite", type=int, default=0, help="máximo de empresas (0 = todas)")
@@ -47,16 +48,16 @@ def main(argv=None, geo=None, saida=print) -> int:
             return 0 if r["ok"] else 1
         with get_engine().connect() as db:
             if a.refazer:
-                saida(f"{svc.reprocessar(db, a.refazer)} empresas devolvidas à fila.")
+                saida(f"{svc.reprocessar(db, None, a.refazer)} empresas devolvidas à fila.")
             total = a.amostra or a.limite or 10**9
             if a.dry_run:
                 return _dry_run(db, geo, a.amostra or 15, a.retentar_falhas, saida, a.detalhe)
-            falta = len(svc.pendentes(db, 10**6, 0, a.retentar_falhas))
+            falta = len(svc.pendentes(db, None, 10**6, 0, a.retentar_falhas))
             saida(f"{falta} empresas para geocodificar (≈ {falta * 1.2 / 60:.0f} min). Ctrl+C para pausar; dá para continuar depois.")
             feitos, ultimo, t0, cont = 0, 0, time.time(), {}
             holder = f"cli-{os.getpid()}"
             while feitos < total:
-                r = svc.processar_lote(db, geo, min(25, total - feitos), holder, a.retentar_falhas, apos_id=ultimo)
+                r = svc.processar_lote(db, None, geo, min(25, total - feitos), holder, a.retentar_falhas, apos_id=ultimo)
                 if r.get("ocupado"):
                     saida("Já existe outra geocodificação em andamento — provavelmente a automática do servidor, e então você não precisa rodar este script. (Se não for, aguarde 2 minutos.)")
                     return 2
@@ -82,11 +83,11 @@ def main(argv=None, geo=None, saida=print) -> int:
 
 
 def _dry_run(db, geo, n, retentar, saida, detalhe=False) -> int:
-    ids = svc.pendentes(db, n, 0, retentar)
+    ids = svc.pendentes(db, None, n, 0, retentar)
     saida(f"Simulação com {len(ids)} empresas (nada será gravado):")
     cont = {"localizado": 0, "revisao": 0, "nao_encontrado": 0}
-    for eid in ids:
-        e = svc.carregar(db, eid)
+    for eid, esid in ids:
+        e = svc.carregar(db, esid, eid)
         try:
             achou, tent = svc.buscar_melhor(None, geo, e)
         except GeocoderIndisponivel as ex:
@@ -110,7 +111,7 @@ def _dry_run(db, geo, n, retentar, saida, detalhe=False) -> int:
 
 
 def _diagnostico(db, saida) -> int:
-    d = svc.diagnostico(db)
+    d = svc.diagnostico(db, None)
     r = d["resumo"]
     saida(f"Total: {r['total']} | localizadas {r['localizado']} | para revisão {r['revisao']} | não encontradas {r['nao_encontrado']} | pendentes {r['pendente']}")
     saida(f"Geocodificação automática: {'ATIVA' if r['automatica'] else 'desligada'} (neste processo)")

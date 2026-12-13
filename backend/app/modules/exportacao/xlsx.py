@@ -54,7 +54,7 @@ COLUNAS = [  # (título, largura, chave|callable, tipo)
 ]
 
 
-def gerar(*, titulo: str, criterios: list[tuple[str, str]], empresas: list[dict], totais: dict, usuario: str, agora: str) -> bytes:
+def gerar(*, titulo: str, criterios: list[tuple[str, str]], empresas: list[dict], totais: dict, usuario: str, agora: str, sindicato: str | None = None) -> bytes:
     wb = Workbook()
     ws = wb.active
     ws.title = "Empresas"
@@ -62,6 +62,8 @@ def gerar(*, titulo: str, criterios: list[tuple[str, str]], empresas: list[dict]
     ws.sheet_properties.tabColor = DOURADO
     _txt(ws, 1, 1, "Tavares de Melo Advogados Associados").font = Font(bold=True, size=14, color=GRAFITE)
     _txt(ws, 2, 1, f"{titulo} — gerado em {agora} por {usuario} — {len(empresas)} empresa(s)").font = Font(italic=True, color="555555")
+    if sindicato:
+        _txt(ws, 3, 1, f"Sindicato: {sindicato}").font = Font(color="555555")
     linha0 = 4
     for n, (tit, larg, _f, _t) in enumerate(COLUNAS, 1):
         c = _txt(ws, linha0, n, tit)
@@ -97,7 +99,7 @@ def gerar(*, titulo: str, criterios: list[tuple[str, str]], empresas: list[dict]
     r2 = wb.create_sheet("Resumo e filtros")
     r2.column_dimensions["A"].width, r2.column_dimensions["B"].width = 34, 60
     _txt(r2, 1, 1, titulo).font = Font(bold=True, size=13)
-    linhas: list[tuple[str, object]] = [("Gerado em", agora), ("Gerado por", usuario), ("Empresas listadas", len(empresas)), ("", ""),
+    linhas: list[tuple[str, object]] = [("Gerado em", agora), ("Gerado por", usuario), ("Sindicato", sindicato or ""), ("Empresas listadas", len(empresas)), ("", ""),
                                         ("Em débito", totais["em_debito"]), ("Boletos a vencer", totais["a_vencer"]), ("Em dia", totais["em_dia"]),
                                         ("Sem dados financeiros", totais["sem_vinculo"]),
                                         ("Total vencido", totais["valor_vencido_centavos"] / 100), ("Total a vencer", totais["valor_a_vencer_centavos"] / 100),
