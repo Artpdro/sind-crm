@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api, apiUpload, ApiError, baixar } from "../api";
-import { useAuth, podeEscrever } from "../auth";
+import { ehAdmin, podeEscrever, useAuth } from "../auth";
 import Financeiro from "../components/Financeiro";
 import ReceitaBadge, { portePorExtenso } from "../components/ReceitaBadge";
 import { GEO_STATUS, PRECISAO, TIPOS_INTERACAO, fmtCnpj, fmtData, type Anexo, type Empresa, type Interacao, type Opcao } from "../types";
@@ -14,7 +14,7 @@ export default function EmpresaPerfil() {
   const [e, setE] = useState<Empresa | null>(null); const [hist, setHist] = useState<Interacao[]>([]); const [err, setErr] = useState("");
   const [sits, setSits] = useState<Opcao[]>([]);
   const [tipo, setTipo] = useState("visita"); const [desc, setDesc] = useState(""); const [obs, setObs] = useState(""); const [sit, setSit] = useState("");
-  const escreve = podeEscrever(user); const admin = user?.role === "admin";
+  const escreve = podeEscrever(user); const admin = ehAdmin(user);
   const [exportandoResumo, setExportandoResumo] = useState(false);
   async function exportarResumo() {
     setExportandoResumo(true); setErr("");
@@ -104,7 +104,7 @@ export default function EmpresaPerfil() {
     <section>
       <div className="row"><h1>{e.nome}</h1>
         <div className="row"><button type="button" className="btn btn-outline" disabled={exportandoResumo} onClick={() => void exportarResumo()}>{exportandoResumo ? "Gerando PDF…" : "Exportar resumo em PDF"}</button>{escreve && <Link className="btn btn-primary" to={`/empresas/${e.id}/editar`}>Editar</Link>}
-          {user?.role === "admin" && <button className="btn btn-danger" onClick={excluir}>Excluir</button>}</div></div>
+          {ehAdmin(user) && <button className="btn btn-danger" onClick={excluir}>Excluir</button>}</div></div>
       <div className="abas" role="tablist">
         <button role="tab" aria-selected={aba === "cadastro"} className={aba === "cadastro" ? "ativa" : ""} onClick={() => setSp({}, { replace: true })}>Cadastro</button>
         <button role="tab" aria-selected={aba === "financeiro"} className={aba === "financeiro" ? "ativa" : ""} onClick={() => setSp({ aba: "financeiro" }, { replace: true })}>

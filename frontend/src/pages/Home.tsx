@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api";
-import { useAuth, podeEscrever } from "../auth";
+import { ehAdmin, podeEscrever, useAuth } from "../auth";
 import { TIPOS_INTERACAO } from "../types";
 import { brl, dataBr as dataIso, GRUPO_COR } from "../lib-financeiro";
 
@@ -73,7 +73,7 @@ export default function Home() {
           </div>
           {(p.geocode.pendente > 0 || p.geocode.revisao > 0 || p.geocode.nao_encontrado > 0) &&
             <p className="muted">Localização: {p.geocode.localizado} localizadas · {p.geocode.pendente} pendentes · {p.geocode.revisao} para revisão · {p.geocode.nao_encontrado} não encontradas. {escreve && <Link to="/localizacao">Abrir Localização</Link>}</p>}
-          <FinanceiroAsaas admin={user?.role === "admin"} />
+          <FinanceiroAsaas admin={ehAdmin(user)} />
           <div className="grid2">
             <Lista titulo="Por situação" dados={p.por_situacao} />
             <Lista titulo="Por cidade" dados={p.por_cidade} />
