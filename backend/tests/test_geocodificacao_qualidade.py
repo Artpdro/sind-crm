@@ -487,11 +487,11 @@ def test_email_valido_e_aceito_e_vai_no_user_agent(tmp_path, monkeypatch):
     _sem_ambiente(monkeypatch)
     from app.modules.geocoding.client import Nominatim
     f = tmp_path / ".env"
-    f.write_text("GEOCODER_EMAIL=ti@sindnorte.org.br   # contato\n")
+    f.write_text("GEOCODER_EMAIL=ti@exemplo.com.br   # contato\n")
     s = Settings(_env_file=str(f))
-    assert s.geocoder_email == "ti@sindnorte.org.br"
+    assert s.geocoder_email == "ti@exemplo.com.br"
     g = Nominatim("https://nominatim.example.org", s.geocoder_email)
-    assert "ti@sindnorte.org.br" in g.ua and "email=ti%40sindnorte.org.br" in g.montar_url({"q": "x"})
+    assert "ti@exemplo.com.br" in g.ua and "email=ti%40exemplo.com.br" in g.montar_url({"q": "x"})
 
 
 @pytest.mark.parametrize("lixo", ["# SEU contato (ex.: ti@x.org)", "texto qualquer", "a@b", "x\r\nHost: evil.com", ""])

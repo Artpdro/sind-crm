@@ -18,3 +18,41 @@ backend/data/*.sqlite*
 .env.*
 !.env.example
 !backend/.env.example
+
+# --- Dados, segredos e arquivos locais: NUNCA vão para o GitHub ---
+backend/data/*
+!backend/data/.gitkeep
+backend/data/tiles/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.dump
+*.bak
+*.pem
+*.key
+*.p12
+*.pfx
+*.log
+.env
+!.env.example
+!.env.production.example
+!backend/.env.production.example
+# Bases de endereços do IBGE (CNEFE): baixe em ibge.gov.br e importe com scripts.cnefe (ver README)
+/*.zip
+backend/data/cnefe.db
+
+# Caches, ferramentas e editor
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+.claude/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.swp
+*.pid
+frontend/dist/.vite/

@@ -9,4 +9,5 @@ xlrd>=2.0.1,<3  # planilhas .xls (Excel 97-2003)
 defusedxml>=0.7
 python-multipart>=0.0.9
 reportlab>=4.2,<6
+pillow>=10.3  # imagens nos PDFs (logo, mapa); o reportlab também o exige
 cryptography>=44,<52  # cifra das chaves do Asaas em repouso (AES-GCM)
