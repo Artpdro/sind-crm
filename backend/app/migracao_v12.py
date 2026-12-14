@@ -38,10 +38,12 @@ def _derivar(db, tabela: str, trocas: list[tuple[str, str]], extras: list[str]) 
     Cada troca precisa casar EXATAMENTE uma vez (se o texto do banco divergir do esperado, a migração para e desfaz)."""
     sql = _ddl_antigo(db, tabela)
     m = re.match(r'\s*CREATE TABLE\s+"?(\w+)"?\s*\(', sql)
-    assert m and m.group(1) == tabela, tabela
+    if not (m and m.group(1) == tabela):  # não usar assert: some com python -O e a migração seguiria às cegas
+        raise RuntimeError(f"DDL inesperado para {tabela}")
     sql = f"CREATE TABLE {tabela}_novo (\n    {_COL_SIND},\n" + sql[m.end():].lstrip("\n")
     for velho, novo in trocas:
-        assert sql.count(velho) == 1, f"{tabela}: trecho esperado não encontrado: {velho[:60]}"
+        if sql.count(velho) != 1:
+            raise RuntimeError(f"{tabela}: trecho esperado não encontrado: {velho[:60]}")
         sql = sql.replace(velho, novo)
     fim = sql.rstrip().rfind(")")
     return sql[:fim].rstrip() + "".join(f",\n    {e}" for e in extras) + "\n)"
@@ -234,7 +236,7 @@ _INDICES = [
 
 _GATILHOS_EXISTENTES = [
     f"""CREATE TRIGGER empresas_updated AFTER UPDATE ON empresas
-BEGIN UPDATE empresas SET updated_at = {NOW} WHERE id = NEW.id; END""",
+BEGIN UPDATE empresas SET updated_at = {NOW} WHERE id = NEW.id; END""",  # nosec B608 - DDL: nomes vêm de listas fixas do código, nunca de entrada externa
     """CREATE TRIGGER empresas_cnpj_receita AFTER UPDATE OF cnpj ON empresas WHEN OLD.cnpj IS NOT NEW.cnpj
 BEGIN
     UPDATE empresas SET receita_status = CASE WHEN NEW.cnpj IS NULL THEN 'sem_cnpj' ELSE 'pendente' END,
@@ -279,19 +281,19 @@ def _gatilhos_de_defesa() -> list[str]:
         for ev in eventos:
             out.append(f"""CREATE TRIGGER {filha}_{col}_mesmo_sind_{ev.lower()[:3]} BEFORE {ev} ON {filha}
 WHEN NEW.{col} IS NOT NULL AND (SELECT sindicato_id FROM {pai} WHERE id = NEW.{col}) IS NOT NEW.sindicato_id
-BEGIN SELECT RAISE(ABORT, '{msg}'); END""")
+BEGIN SELECT RAISE(ABORT, '{msg}'); END""")  # nosec B608 - DDL: nomes vêm de listas fixas do código, nunca de entrada externa
     for filha, col, pai in (("empresa_categorias", "categoria_id", "categorias"), ("empresa_campos_valores", "campo_id", "campos_personalizados")):
         for ev in ("INSERT", "UPDATE"):
             out.append(f"""CREATE TRIGGER {filha}_mesmo_sind_{ev.lower()[:3]} BEFORE {ev} ON {filha}
 WHEN (SELECT sindicato_id FROM empresas WHERE id = NEW.empresa_id) IS NOT (SELECT sindicato_id FROM {pai} WHERE id = NEW.{col})
-BEGIN SELECT RAISE(ABORT, '{msg}'); END""")
+BEGIN SELECT RAISE(ABORT, '{msg}'); END""")  # nosec B608 - DDL: nomes vêm de listas fixas do código, nunca de entrada externa
     out.append(f"""CREATE TRIGGER interacao_anexos_mesma_empresa BEFORE INSERT ON interacao_anexos
 WHEN (SELECT empresa_id FROM interacoes WHERE id = NEW.interacao_id) IS NOT NEW.empresa_id
-BEGIN SELECT RAISE(ABORT, '{msg}'); END""")
+BEGIN SELECT RAISE(ABORT, '{msg}'); END""")  # nosec B608 - DDL: nomes vêm de listas fixas do código, nunca de entrada externa
     out.append(f"""CREATE TRIGGER importacao_linhas_mesma_empresa BEFORE INSERT ON importacao_linhas
 WHEN NEW.empresa_id IS NOT NULL AND (SELECT sindicato_id FROM empresas WHERE id = NEW.empresa_id)
      IS NOT (SELECT sindicato_id FROM importacoes WHERE id = NEW.importacao_id)
-BEGIN SELECT RAISE(ABORT, '{msg}'); END""")
+BEGIN SELECT RAISE(ABORT, '{msg}'); END""")  # nosec B608 - DDL: nomes vêm de listas fixas do código, nunca de entrada externa
     return out
 
 
@@ -307,7 +309,8 @@ def _reconstruir(db, tabela: str, ddl_novo: str, sid: int | None) -> None:
     db.execute(ddl_novo)
     existe = db.execute(f"SELECT COUNT(*) FROM {tabela}").fetchone()[0]  # nosec B608
     if existe:
-        assert sid is not None, f"{tabela} tem dados mas não há sindicato para recebê-los"
+        if sid is None:
+            raise RuntimeError(f"{tabela} tem dados mas não há sindicato para recebê-los")
         cols = ", ".join(antigas)
         db.execute(f"INSERT INTO {tabela}_novo ({cols}, sindicato_id) SELECT {cols}, ? FROM {tabela}", (sid,))  # nosec B608
     db.execute(f"DROP TABLE {tabela}")  # nosec B608
@@ -339,7 +342,7 @@ def migrar(drv: sqlite3.Connection) -> None:
     created_at TEXT NOT NULL DEFAULT ({NOW}),
     updated_at TEXT NOT NULL DEFAULT ({NOW})
 )""")
-        db.execute(f"CREATE TRIGGER sindicatos_updated AFTER UPDATE ON sindicatos\nBEGIN UPDATE sindicatos SET updated_at = {NOW} WHERE id = NEW.id; END")
+        db.execute(f"CREATE TRIGGER sindicatos_updated AFTER UPDATE ON sindicatos\nBEGIN UPDATE sindicatos SET updated_at = {NOW} WHERE id = NEW.id; END")  # nosec B608 - DDL com constante do código ({NOW}), sem entrada externa
         db.execute(f"""CREATE TABLE asaas_contas (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     sindicato_id INTEGER NOT NULL UNIQUE REFERENCES sindicatos(id) ON DELETE RESTRICT,
@@ -357,7 +360,7 @@ def migrar(drv: sqlite3.Connection) -> None:
     created_at TEXT NOT NULL DEFAULT ({NOW}),
     updated_at TEXT NOT NULL DEFAULT ({NOW})
 )""")
-        db.execute(f"CREATE TRIGGER asaas_contas_updated AFTER UPDATE ON asaas_contas\nBEGIN UPDATE asaas_contas SET updated_at = {NOW} WHERE id = NEW.id; END")
+        db.execute(f"CREATE TRIGGER asaas_contas_updated AFTER UPDATE ON asaas_contas\nBEGIN UPDATE asaas_contas SET updated_at = {NOW} WHERE id = NEW.id; END")  # nosec B608 - DDL com constante do código ({NOW}), sem entrada externa
 
         sid = None
         if existente:
@@ -404,7 +407,7 @@ SELECT id, CASE WHEN role = 'admin' THEN NULL ELSE ? END, username, email, full_
         db.execute("ALTER TABLE users_novo RENAME TO users")
         if seq is not None:
             db.execute("UPDATE sqlite_sequence SET seq=? WHERE name='users'", (seq,))
-        db.execute(f"CREATE TRIGGER users_updated AFTER UPDATE ON users\nBEGIN UPDATE users SET updated_at = {NOW} WHERE id = NEW.id; END")
+        db.execute(f"CREATE TRIGGER users_updated AFTER UPDATE ON users\nBEGIN UPDATE users SET updated_at = {NOW} WHERE id = NEW.id; END")  # nosec B608 - DDL com constante do código ({NOW}), sem entrada externa
         db.execute("CREATE INDEX users_sindicato_idx ON users(sindicato_id)")
 
         # sessions: sindicato ativo (só o superadmin usa). Sessões que já existem ficam no sindicato inicial.
