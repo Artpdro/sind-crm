@@ -12,7 +12,8 @@ from app.modules.asaas import situacao as fin
 from app.modules.audit import service as audit
 from app.modules.companies import service as csvc
 from app.modules.companies.filters import Filtros, filtros_query
-from app.modules.exportacao import dados, pdf_lista, pdf_resumo, xlsx
+from app.modules.asaas import debitos as deb
+from app.modules.exportacao import dados, debitos_arquivos, pdf_lista, pdf_resumo, xlsx
 from app.modules.relatorios.router import _agora, _criterios_empresas
 from app.modules.anexos.router import anexos_das_interacoes
 from app.security import permissions, ratelimit
@@ -96,3 +97,34 @@ def resumo_pdf(empresa_id: int, request: Request, ctx=Depends(permissions.ctx_ex
     audit.record(db, request, "exportacao_resumo_empresa", user_id=ctx.user_id, username=ctx.username, entity_type="empresa", entity_id=empresa_id, sindicato_id=sid)
     db.commit()
     return _resp(conteudo, "application/pdf", f"resumo-empresa-{empresa_id}-{_stamp()}.pdf")
+
+
+def _debitos(db: Connection, ctx, empresa_id: int, situacao, de, ate, ordem):
+    emp = db.execute(text("SELECT id, nome, cnpj FROM empresas WHERE id = :i AND sindicato_id = :s AND deleted_at IS NULL"),
+                     {"i": empresa_id, "s": ctx.sindicato_id}).mappings().first()
+    if not emp:
+        raise HTTPException(status_code=404, detail="Empresa não encontrada.")
+    return dict(emp), deb.relatorio(db, ctx.sindicato_id, empresa_id, situacao, de, ate, ordem or "asc")
+
+
+def _exportar_debitos(request: Request, empresa_id: int, situacao, de, ate, ordem, ctx, db: Connection, formato: str):
+    _limite(db, ctx, "exp_debitos")
+    emp, rel = _debitos(db, ctx, empresa_id, situacao, de, ate, ordem)
+    gerar = debitos_arquivos.gerar_pdf if formato == "pdf" else debitos_arquivos.gerar_xlsx
+    conteudo = gerar(empresa=emp, rel=rel, usuario=ctx.username, agora=_agora(), sindicato=ctx.sindicato_nome)
+    audit.record(db, request, f"exportacao_debitos_{formato}", user_id=ctx.user_id, username=ctx.username, entity_type="empresa", entity_id=empresa_id,
+                 sindicato_id=ctx.sindicato_id, details={"lancamentos": rel["resumo"]["lancamentos"], "filtros": rel["filtros"]})
+    db.commit()
+    return _resp(conteudo, "application/pdf" if formato == "pdf" else XLSX, f"debitos-{empresa_id}-{_stamp()}.{formato}")
+
+
+@router.get("/empresas/{empresa_id}/debitos.pdf")
+def debitos_pdf(request: Request, empresa_id: int, situacao: str | None = None, de: str | None = None, ate: str | None = None, ordem: str | None = None,
+                ctx=Depends(permissions.ctx_exportar), db: Connection = Depends(get_db)):
+    return _exportar_debitos(request, empresa_id, situacao, de, ate, ordem, ctx, db, "pdf")
+
+
+@router.get("/empresas/{empresa_id}/debitos.xlsx")
+def debitos_xlsx(request: Request, empresa_id: int, situacao: str | None = None, de: str | None = None, ate: str | None = None, ordem: str | None = None,
+                 ctx=Depends(permissions.ctx_exportar), db: Connection = Depends(get_db)):
+    return _exportar_debitos(request, empresa_id, situacao, de, ate, ordem, ctx, db, "xlsx")

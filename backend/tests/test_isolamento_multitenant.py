@@ -27,6 +27,7 @@ GET /api/asaas/empresas/{empresa_id}/cobrancas/{pid}/boleto.pdf
 GET /api/asaas/empresas/{empresa_id}/cobrancas/{pid}/linha-digitavel
 POST /api/asaas/empresas/{empresa_id}/cobrancas/{pid}/restaurar
 POST /api/asaas/empresas/{empresa_id}/enviar
+GET /api/asaas/empresas/{empresa_id}/debitos
 GET /api/asaas/empresas/{empresa_id}/financeiro
 GET /api/asaas/empresas/{empresa_id}/parcelamentos/{iid}/carne.pdf
 POST /api/asaas/empresas/{empresa_id}/sincronizar
@@ -62,6 +63,8 @@ PUT /api/empresas/{empresa_id}/localizacao
 POST /api/empresas/{empresa_id}/revisado
 GET /api/exportar/empresas.pdf
 GET /api/exportar/empresas.xlsx
+GET /api/exportar/empresas/{empresa_id}/debitos.pdf
+GET /api/exportar/empresas/{empresa_id}/debitos.xlsx
 GET /api/exportar/empresas/{empresa_id}/resumo.pdf
 GET /api/geocodificacao/diagnostico
 POST /api/geocodificacao/lote

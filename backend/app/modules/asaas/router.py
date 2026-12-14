@@ -13,6 +13,7 @@ from sqlalchemy import Connection, text
 
 from app.db import get_db, get_engine
 from app.modules.asaas import client as ac
+from app.modules.asaas import debitos
 from app.modules.asaas import service as svc
 from app.modules.audit import service as audit
 from app.modules.sindicatos import contas
@@ -161,6 +162,15 @@ def financeiro(empresa_id: int, ctx: Ctx = Depends(permissions.ctx_ver), db: Con
             "removido_no_asaas": bool(v and v["removido_no_asaas"]), "sincronizado_em": v["sincronizado_em"] if v else None,
             "resumo": svc.resumo_financeiro(db, sid, empresa_id), "cobrancas": svc.listar_cobrancas(db, sid, empresa_id),
             "parcelamentos": svc.listar_parcelamentos(db, sid, empresa_id), "historico": svc.historico(db, sid, empresa_id)}
+
+
+@router.get("/empresas/{empresa_id}/debitos")
+def relatorio_debitos(empresa_id: int, situacao: str | None = None, de: str | None = None, ate: str | None = None, ordem: str | None = None,
+                      ctx: Ctx = Depends(permissions.ctx_ver), db: Connection = Depends(get_db)):
+    """Relatório de Débitos da empresa (somente leitura): lançamentos, resumo e filtros por situação/período."""
+    sid = ctx.sindicato_id
+    _empresa(db, sid, empresa_id)
+    return debitos.relatorio(db, sid, empresa_id, situacao, de, ate, ordem or "asc")
 
 
 @router.post("/empresas/{empresa_id}/sincronizar")
