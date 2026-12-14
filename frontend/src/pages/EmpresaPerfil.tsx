@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api, apiUpload, ApiError, baixar } from "../api";
-import { useAuth, podeEscrever } from "../auth";
+import { ehAdmin, podeEscrever, useAuth } from "../auth";
 import Financeiro from "../components/Financeiro";
 import ReceitaBadge, { portePorExtenso } from "../components/ReceitaBadge";
 import { GEO_STATUS, PRECISAO, TIPOS_INTERACAO, fmtCnpj, fmtData, type Anexo, type Empresa, type Interacao, type Opcao } from "../types";
@@ -14,7 +14,8 @@ export default function EmpresaPerfil() {
   const [e, setE] = useState<Empresa | null>(null); const [hist, setHist] = useState<Interacao[]>([]); const [err, setErr] = useState("");
   const [sits, setSits] = useState<Opcao[]>([]);
   const [tipo, setTipo] = useState("visita"); const [desc, setDesc] = useState(""); const [obs, setObs] = useState(""); const [sit, setSit] = useState("");
-  const escreve = podeEscrever(user); const admin = user?.role === "admin";
+  const escreve = podeEscrever(user); const admin = ehAdmin(user);
+  // Todo usuário logado registra visitas/observações (com foto opcional); só quem edita cadastro muda a situação da empresa.
   const [exportandoResumo, setExportandoResumo] = useState(false);
   async function exportarResumo() {
     setExportandoResumo(true); setErr("");
@@ -104,7 +105,7 @@ export default function EmpresaPerfil() {
     <section>
       <div className="row"><h1>{e.nome}</h1>
         <div className="row"><button type="button" className="btn btn-outline" disabled={exportandoResumo} onClick={() => void exportarResumo()}>{exportandoResumo ? "Gerando PDF…" : "Exportar resumo em PDF"}</button>{escreve && <Link className="btn btn-primary" to={`/empresas/${e.id}/editar`}>Editar</Link>}
-          {user?.role === "admin" && <button className="btn btn-danger" onClick={excluir}>Excluir</button>}</div></div>
+          {ehAdmin(user) && <button className="btn btn-danger" onClick={excluir}>Excluir</button>}</div></div>
       <div className="abas" role="tablist">
         <button role="tab" aria-selected={aba === "cadastro"} className={aba === "cadastro" ? "ativa" : ""} onClick={() => setSp({}, { replace: true })}>Cadastro</button>
         <button role="tab" aria-selected={aba === "financeiro"} className={aba === "financeiro" ? "ativa" : ""} onClick={() => setSp({ aba: "financeiro" }, { replace: true })}>
@@ -161,10 +162,11 @@ export default function EmpresaPerfil() {
           {e.campos?.map((c) => <p key={c.chave}><strong>{c.rotulo}:</strong> {c.valor === null ? "—" : c.valor === true ? "Sim" : c.valor === false ? "Não" : String(c.valor)}</p>)}</article>
       </div>
       <article className="card"><h2>Histórico de Interações</h2>
-        {escreve && (
+        <p className="muted">Registre aqui visitas, ligações e observações sobre a empresa. A foto ou o arquivo é opcional; para uma anotação avulsa, escolha o tipo “Observação / outro”.</p>
+        {(
           <form onSubmit={registrar} className="form-grid">
             <label>Tipo<select value={tipo} onChange={(x) => setTipo(x.target.value)}>{Object.entries(TIPOS_INTERACAO).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
-            <label>Situação resultante<select value={sit} onChange={(x) => setSit(x.target.value)}><option value="">Manter</option>{sits.map((s) => <option key={s.id} value={s.id}>{s.nome}</option>)}</select></label>
+            {escreve && <label>Situação resultante<select value={sit} onChange={(x) => setSit(x.target.value)}><option value="">Manter</option>{sits.map((s) => <option key={s.id} value={s.id}>{s.nome}</option>)}</select></label>}
             <label className="full">Descrição *<textarea rows={3} required maxLength={5000} value={desc} onChange={(x) => setDesc(x.target.value)} /></label>
             <label className="full">Observações<input value={obs} onChange={(x) => setObs(x.target.value)} maxLength={5000} /></label>
             <label className="full">Foto ou arquivo (opcional) — ex.: comprovante da visita
@@ -181,7 +183,7 @@ export default function EmpresaPerfil() {
                 <li key={a.id}>{a.imagem && <a href={`/api/empresas/${id}/anexos/${a.id}`} target="_blank" rel="noopener noreferrer"><img src={`/api/empresas/${id}/anexos/${a.id}`} alt={a.nome} loading="lazy" /></a>}
                   <a href={`/api/empresas/${id}/anexos/${a.id}?baixar=1`}>{a.nome}</a> <span className="muted">({Math.max(1, Math.round(a.tamanho / 1024))} KB)</span>
                   {admin && <button type="button" className="btn-link" onClick={() => void removerAnexo(a)}>remover</button>}</li>))}</ul>}
-              {escreve && <label className="anexar-depois">Anexar foto/arquivo<input key={`${h.id}-${inputKey}`} type="file" accept={ACEITA} onChange={(x) => void anexarDepois(h.id, x.target.files?.[0])} /></label>}
+              {(escreve || h.usuario === user?.username) && <label className="anexar-depois">Anexar foto/arquivo<input key={`${h.id}-${inputKey}`} type="file" accept={ACEITA} onChange={(x) => void anexarDepois(h.id, x.target.files?.[0])} /></label>}
               {h.situacao_resultante && <span className="badge" style={{ background: "#34312c" }}>Situação: {h.situacao_resultante}</span>}</li>))}</ol>)}
       </article>
       </>)}

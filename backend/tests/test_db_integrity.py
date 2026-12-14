@@ -5,7 +5,7 @@ from sqlalchemy.exc import DBAPIError, IntegrityError
 
 
 def _emp(c, nome="EMPRESA X", **kw):
-    cols = {"nome": nome, **kw}
+    cols = {"sindicato_id": 1, "nome": nome, **kw}
     keys = ", ".join(cols)
     vals = ", ".join(f":{k}" for k in cols)
     return c.execute(text(f"INSERT INTO empresas ({keys}) VALUES ({vals}) RETURNING id"), cols).scalar_one()
@@ -103,7 +103,7 @@ def test_historico_e_imutavel(owner_engine, make_user):
     uid = make_user()
     with owner_engine.begin() as c:
         eid = _emp(c)
-        c.execute(text("INSERT INTO interacoes (empresa_id, usuario_id, tipo, descricao) VALUES (:e,:u,'visita','ok')"),
+        c.execute(text("INSERT INTO interacoes (sindicato_id, empresa_id, usuario_id, tipo, descricao) VALUES (1,:e,:u,'visita','ok')"),
                   {"e": eid, "u": uid})
     for sql in ["DELETE FROM interacoes", "UPDATE interacoes SET descricao='x'"]:
         with pytest.raises(DBAPIError):
@@ -126,8 +126,8 @@ def test_historico_sobrevive_a_mudanca_de_situacao(owner_engine, make_user):
         eid = _emp(c)
         s1 = c.execute(text("SELECT id FROM situacoes WHERE nome='Ativa'")).scalar_one()
         s2 = c.execute(text("SELECT id FROM situacoes WHERE nome='Visitada'")).scalar_one()
-        c.execute(text("INSERT INTO interacoes (empresa_id, usuario_id, tipo, descricao, situacao_resultante_id) "
-                       "VALUES (:e,:u,'visita','1',:s)"), {"e": eid, "u": uid, "s": s1})
+        c.execute(text("INSERT INTO interacoes (sindicato_id, empresa_id, usuario_id, tipo, descricao, situacao_resultante_id) "
+                       "VALUES (1,:e,:u,'visita','1',:s)"), {"e": eid, "u": uid, "s": s1})
         c.execute(text("UPDATE empresas SET situacao_id=:s WHERE id=:e"), {"s": s2, "e": eid})
         assert c.execute(text("SELECT count(*) FROM interacoes WHERE empresa_id=:e"), {"e": eid}).scalar_one() == 1
 
@@ -136,7 +136,7 @@ def test_empresa_com_historico_nao_pode_ser_apagada(owner_engine, make_user):
     uid = make_user()
     with owner_engine.begin() as c:
         eid = _emp(c)
-        c.execute(text("INSERT INTO interacoes (empresa_id, usuario_id, tipo, descricao) VALUES (:e,:u,'outro','x')"),
+        c.execute(text("INSERT INTO interacoes (sindicato_id, empresa_id, usuario_id, tipo, descricao) VALUES (1,:e,:u,'outro','x')"),
                   {"e": eid, "u": uid})
     with pytest.raises(IntegrityError):
         with owner_engine.begin() as c:
@@ -153,16 +153,16 @@ def test_situacoes_iniciais_vem_do_banco_e_sao_editaveis(owner_engine):
     with owner_engine.begin() as c:
         nomes = c.execute(text("SELECT nome FROM situacoes ORDER BY ordem")).scalars().all()
         assert {"Ativa", "Inativa", "Em acompanhamento", "Visitada", "Contato realizado", "Sem contato", "Pendente"} <= set(nomes)
-        c.execute(text("INSERT INTO situacoes (nome) VALUES ('Nova')"))
+        c.execute(text("INSERT INTO situacoes (sindicato_id, nome) VALUES (1, 'Nova')"))
         c.execute(text("UPDATE situacoes SET ativa=0 WHERE nome='Nova'"))
 
 
 def test_nomes_de_categoria_unicos_sem_diferenciar_maiusculas(owner_engine):
     with owner_engine.begin() as c:
-        c.execute(text("INSERT INTO categorias (nome) VALUES ('Padaria')"))
+        c.execute(text("INSERT INTO categorias (sindicato_id, nome) VALUES (1, 'Padaria')"))
     with pytest.raises(IntegrityError):
         with owner_engine.begin() as c:
-            c.execute(text("INSERT INTO categorias (nome) VALUES ('padaria')"))
+            c.execute(text("INSERT INTO categorias (sindicato_id, nome) VALUES (1, 'padaria')"))
 
 
 def test_init_db_e_idempotente_e_nao_apaga_dados(owner_engine):
@@ -188,4 +188,4 @@ def test_migracao_do_banco_antigo_preserva_dados(tmp_path):
     assert init_db(e) is True and init_db(e) is False
     with e.connect() as c:
         assert c.execute(text("SELECT nome, precisa_revisao, motivos_revisao FROM empresas")).one() == ("GUARDADA", 0, "[]")
-        assert c.execute(text("SELECT version FROM schema_migrations ORDER BY version")).scalars().all() == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+        assert c.execute(text("SELECT version FROM schema_migrations ORDER BY version")).scalars().all() == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]

@@ -10,19 +10,19 @@ HOJE = date.fromisoformat(sit.hoje())
 d = lambda n: (HOJE + timedelta(days=n)).isoformat()  # noqa: E731
 
 
-def _empresa(db, nome, cnpj=None, vinculada=True):
-    eid = db.execute(text("INSERT INTO empresas (nome, cnpj) VALUES (:n, :c) RETURNING id"), {"n": nome, "c": cnpj}).scalar_one()
+def _empresa(db, nome, cnpj=None, vinculada=True, sid=1):
+    eid = db.execute(text("INSERT INTO empresas (sindicato_id, nome, cnpj) VALUES (:s, :n, :c) RETURNING id"), {"s": sid, "n": nome, "c": cnpj}).scalar_one()
     if vinculada:
-        db.execute(text("INSERT INTO asaas_clientes (asaas_id, empresa_id, payload, sincronizado_em) VALUES (:a, :e, '{}', 'x')"),
-                   {"a": f"cus_{eid}", "e": eid})
+        db.execute(text("INSERT INTO asaas_clientes (sindicato_id, asaas_id, empresa_id, payload, sincronizado_em) VALUES (:s, :a, :e, '{}', 'x')"),
+                   {"s": sid, "a": f"cus_{eid}", "e": eid})
     return eid
 
 
-def _cob(db, eid, status, venc, removida=0, forma="BOLETO", valor=10000):
+def _cob(db, eid, status, venc, removida=0, forma="BOLETO", valor=10000, sid=1):
     n = db.execute(text("SELECT count(*) FROM asaas_cobrancas")).scalar_one()
-    db.execute(text("INSERT INTO asaas_cobrancas (asaas_id, empresa_id, forma, status, valor_centavos, vencimento, removida, payload, sincronizado_em) "
-                    "VALUES (:a, :e, :f, :s, :v, :d, :r, '{}', 'x')"),
-               {"a": f"pay_{n}", "e": eid, "f": forma, "s": status, "v": valor, "d": venc, "r": removida})
+    db.execute(text("INSERT INTO asaas_cobrancas (sindicato_id, asaas_id, empresa_id, forma, status, valor_centavos, vencimento, removida, payload, sincronizado_em) "
+                    "VALUES (:sid, :a, :e, :f, :s, :v, :d, :r, '{}', 'x')"),
+               {"sid": sid, "a": f"pay_{n}", "e": eid, "f": forma, "s": status, "v": valor, "d": venc, "r": removida})
 
 
 @pytest.fixture
@@ -41,7 +41,7 @@ def cenario(login, owner_engine):
         ids["vence_hoje"] = _empresa(db, "Vence Hoje"); _cob(db, ids["vence_hoje"], "PENDING", d(0))
         ids["pix_aberto"] = _empresa(db, "Pix Aberto"); _cob(db, ids["pix_aberto"], "PENDING", d(5), forma="PIX")
         ids["sem_vinculo"] = _empresa(db, "Nao Sincronizada", vinculada=False)
-        ids["removida_asaas"] = _empresa(db, "Cliente Removido No Asaas"); db.execute(text("UPDATE asaas_clientes SET removido_no_asaas = 1 WHERE empresa_id = :e"), {"e": ids["removida_asaas"]})
+        ids["removida_asaas"] = _empresa(db, "Cliente Removido No Asaas"); db.execute(text("UPDATE asaas_clientes SET removido_no_asaas = 1 WHERE sindicato_id = 1 AND empresa_id = :e"), {"e": ids["removida_asaas"]})
         _cob(db, ids["removida_asaas"], "OVERDUE", d(-3))
     c, h = login("ver", "comum")
     return c, ids
@@ -109,3 +109,27 @@ def test_valor_invalido_do_filtro_e_rejeitado(cenario):
 def test_filtro_vale_para_mapa_e_pdf_tambem(cenario):
     c, ids = cenario
     assert c.get("/api/relatorios/empresas.pdf", params={"financeiro": "em_debito"}).status_code in (200, 404)
+
+
+# ───────── isolamento entre sindicatos ─────────
+def test_situacao_financeira_nao_cruza_sindicatos(cenario, owner_engine, make_sindicato, login):
+    """Débitos do sindicato B não aparecem no filtro nem no resumo do sindicato A (e vice-versa)."""
+    sb = make_sindicato("Sindicato B Financeiro")
+    with owner_engine.begin() as db:
+        b_deve = _empresa(db, "B Deve Muito", sid=sb); _cob(db, b_deve, "OVERDUE", d(-30), sid=sb, valor=999900)
+        b_em_dia = _empresa(db, "B Em Dia", sid=sb); _cob(db, b_em_dia, "RECEIVED", d(-3), sid=sb)
+        b_sem = _empresa(db, "B Sem Vinculo", vinculada=False, sid=sb)
+    c, ids = cenario
+    for filtro in ("em_debito", "em_dia", "a_vencer", "sem_vinculo"):
+        assert not {n for n in _nomes(c, financeiro=filtro) if n.startswith("B ")}, filtro
+    # o admin de B enxerga só o que é do seu sindicato, com as mesmas regras
+    cb, _ = login("chefe_b", "admin", sindicato_id=sb)
+    assert _nomes(cb, financeiro="em_debito") == {"B Deve Muito"}
+    assert _nomes(cb, financeiro="em_dia") == {"B Em Dia"}
+    assert _nomes(cb, financeiro="sem_vinculo") == {"B Sem Vinculo"}
+    assert _nomes(cb, financeiro="a_vencer") == set()
+    with owner_engine.connect() as db:
+        r = sit.resumo_por_empresa(db, 1, [b_deve, ids["a_vencer"]])  # id de outro sindicato não vira dado financeiro
+        assert r[b_deve]["situacao_financeira"] == "sem_vinculo" and r[b_deve]["fin_vencido_centavos"] == 0
+        assert r[ids["a_vencer"]]["situacao_financeira"] == "a_vencer"
+        assert sit.resumo_por_empresa(db, sb, [b_deve])[b_deve]["fin_vencido_centavos"] == 999900

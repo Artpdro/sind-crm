@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import { api, ApiError } from "../api";
-import { useAuth } from "../auth";
+import { useAuth, ehAdmin } from "../auth";
 import { GEO_STATUS, PRECISAO, endereco, type Diagnostico, type Empresa, type ResumoGeo } from "../types";
 
 type Lote = ResumoGeo & { interrompido?: boolean; localizado: number; revisao: number; nao_encontrado: number; pulada: number };
@@ -14,7 +14,7 @@ export default function Localizacao() {
   const parar = useRef(false);
   const [aba, setAba] = useState<"revisao" | "nao_encontrado">("revisao"); const [pagina, setPagina] = useState(1);
   const [lista, setLista] = useState<{ total: number; itens: Empresa[] } | null>(null);
-  const r = d?.resumo ?? null; const admin = user?.role === "admin";
+  const r = d?.resumo ?? null; const admin = ehAdmin(user);
 
   const carregar = useCallback(async () => { try { setD(await api<Diagnostico>("/api/geocodificacao/diagnostico")); } catch (e) { setErr((e as Error).message); } }, []);
   useEffect(() => { void carregar(); }, [carregar]);

@@ -1,14 +1,16 @@
 """Cliente da API v3 do Asaas (https://docs.asaas.com). Toda comunicação financeira passa por aqui, no BACKEND.
 
 Proteções:
-- a chave (ASAAS_API_KEY) só existe no servidor e só vai no cabeçalho `access_token`; nunca é devolvida nem registrada;
+- a chave (uma por sindicato, cifrada em asaas_contas) só existe no servidor e só vai no cabeçalho `access_token`; nunca é devolvida nem registrada;
 - URL base FIXA por ambiente (sandbox/produção); identificadores validados antes de entrar no caminho (sem SSRF);
 - timeout, resposta limitada em tamanho, SEM seguir redirecionamentos, User-Agent identificado (exigido pelo Asaas);
 - repetição automática (com espera crescente e respeito ao Retry-After) só para operações seguras (GET/PUT/DELETE);
   POST que cria coisas NÃO é repetido às cegas: quem chama confere antes (evita cobrança duplicada).
 """
+import hashlib
 import json
 import re
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -26,7 +28,7 @@ HOST_DOC = re.compile(r"^(?:[a-z0-9-]+\.)*asaas\.com$")  # links de boleto/fatur
 
 
 class AsaasNaoConfigurado(Exception):
-    """Falta a chave de API no .env."""
+    """O sindicato não tem conta Asaas ativa (ou a chave não pôde ser aberta)."""
 
 
 class AsaasIndisponivel(Exception):
@@ -84,7 +86,7 @@ class AsaasClient:
     def __init__(self, api_key: str, ambiente: str = "sandbox", transporte: Transporte | None = None, timeout: float = 20.0,
                  espera: Callable[[float], None] = time.sleep, tentativas: int = 3):
         if not api_key:
-            raise AsaasNaoConfigurado("Chave de API do Asaas não configurada (ASAAS_API_KEY no .env).")
+            raise AsaasNaoConfigurado("Chave de API do Asaas não configurada.")
         self._chave, self.ambiente = api_key, ambiente
         self._base = BASES[ambiente]
         self._transporte = transporte or _transporte_http
@@ -196,6 +198,11 @@ class AsaasClient:
         _, _, resp = self._chamar("GET", f"/installments/{validar_id(iid, 'Parcelamento')}/paymentBook", aceitar="application/pdf")
         return resp
 
+    # ───────── conta ─────────
+    def saldo(self) -> dict:
+        """Chamada leve e somente-leitura (GET /finance/balance): serve para validar a chave."""
+        return self._json("GET", "/finance/balance", repetir=False)
+
     # ───────── webhook ─────────
     def listar_webhooks(self) -> list[dict]:
         return self._json("GET", "/webhooks").get("data") or []
@@ -221,27 +228,88 @@ class AsaasClient:
         return status, cab, corpo
 
 
-_cliente: AsaasClient | None = None
-_forcado: AsaasClient | None = None
+# ───────── um cliente por sindicato ─────────
+_cache: dict[int, tuple[str, AsaasClient]] = {}  # sindicato_id -> (impressão digital, cliente)
+_cache_trava = threading.Lock()
+_forcados: dict[int, AsaasClient] = {}  # só testes
+_forcado_todos: AsaasClient | None = None  # só testes
+_transporte_teste: Transporte | None = None  # só testes: transporte usado ao montar clientes a partir da conta do banco
 
 
-def usar(cliente: AsaasClient | None) -> None:
-    """Para testes: injeta um cliente (ex.: Asaas simulado)."""
-    global _forcado
-    _forcado = cliente
+def usar(cliente: AsaasClient | None, sindicato_id: int | None = None) -> None:
+    """Para testes: injeta um cliente (ex.: Asaas simulado) para UM sindicato, ou para todos se `sindicato_id` for None.
+    `usar(None)` limpa tudo; `usar(None, sid)` limpa só aquele sindicato."""
+    global _forcado_todos
+    if sindicato_id is None:
+        _forcado_todos = cliente
+        if cliente is None:
+            _forcados.clear()
+            with _cache_trava:
+                _cache.clear()
+    elif cliente is None:
+        _forcados.pop(sindicato_id, None)
+    else:
+        _forcados[sindicato_id] = cliente
 
 
-def get_asaas() -> AsaasClient:
-    global _cliente
-    if _forcado is not None:
-        return _forcado
-    s = get_settings()
-    if not s.asaas_api_key.strip():
-        raise AsaasNaoConfigurado("Integração com o Asaas não configurada: informe ASAAS_API_KEY no arquivo .env e reinicie.")
-    if _cliente is None or _cliente._chave != s.asaas_api_key.strip() or _cliente.ambiente != s.asaas_ambiente:
-        _cliente = AsaasClient(s.asaas_api_key.strip(), s.asaas_ambiente, timeout=s.asaas_timeout)
-    return _cliente
+def usar_transporte(transporte: Transporte | None) -> None:
+    """Para testes: troca só o transporte HTTP; as credenciais continuam vindo (cifradas) de asaas_contas."""
+    global _transporte_teste
+    _transporte_teste = transporte
+    with _cache_trava:
+        _cache.clear()
 
 
-def configurado() -> bool:
-    return _forcado is not None or bool(get_settings().asaas_api_key.strip())
+def novo_cliente(api_key: str, ambiente: str) -> AsaasClient:
+    """Cliente para uma chave ainda não gravada (validação) ou recém-decifrada."""
+    return AsaasClient(api_key, ambiente, transporte=_transporte_teste, timeout=get_settings().asaas_timeout)
+
+
+def _impressao(api_key_cifrada: str, ambiente: str) -> str:
+    """Impressão digital da credencial (hash do texto cifrado + ambiente): muda sempre que a chave ou o ambiente mudam,
+    sem precisar decifrar a chave para comparar."""
+    return hashlib.sha256(f"{ambiente}|{api_key_cifrada}".encode()).hexdigest()
+
+
+def _conta_ativa(sindicato_id: int, db=None):
+    """Credencial cifrada da conta ativa. Dentro de uma requisição passe a conexão dela (`db`): cada conexão abre transação de
+    escrita (BEGIN IMMEDIATE), então uma segunda conexão ficaria travada."""
+    from sqlalchemy import text
+
+    from app.db import get_engine
+    q = text("SELECT c.api_key_cifrada, c.ambiente FROM asaas_contas c JOIN sindicatos s ON s.id = c.sindicato_id "
+             "WHERE c.sindicato_id = :s AND c.ativa = 1 AND s.ativo = 1")
+    if db is not None:
+        return db.execute(q, {"s": sindicato_id}).first()
+    with get_engine().connect() as conn:
+        return conn.execute(q, {"s": sindicato_id}).first()
+
+
+def get_asaas(sindicato_id: int, db=None) -> AsaasClient:
+    """Cliente da conta Asaas DO SINDICATO. A chave só é decifrada ao (re)criar o cliente, nunca a cada chamada."""
+    if sindicato_id in _forcados:
+        return _forcados[sindicato_id]
+    if _forcado_todos is not None:
+        return _forcado_todos
+    conta = _conta_ativa(sindicato_id, db)
+    if not conta:
+        raise AsaasNaoConfigurado("Este sindicato ainda não tem conta do Asaas ativa. Peça ao superadministrador para configurá-la.")
+    marca = _impressao(conta.api_key_cifrada, conta.ambiente)
+    with _cache_trava:
+        hit = _cache.get(sindicato_id)
+        if hit and hit[0] == marca:
+            return hit[1]
+    from app.modules.sindicatos import contas
+    from app.security import crypto
+    try:
+        chave = crypto.decifrar(conta.api_key_cifrada, contas.ctx_api_key(sindicato_id))
+    except crypto.SegredoIndisponivel as e:
+        raise AsaasNaoConfigurado("Não foi possível abrir a chave do Asaas deste sindicato (APP_SECRET_KEY). Cadastre a chave de novo.") from e
+    novo = novo_cliente(chave, conta.ambiente)
+    with _cache_trava:
+        _cache[sindicato_id] = (marca, novo)
+    return novo
+
+
+def configurado(sindicato_id: int, db=None) -> bool:
+    return sindicato_id in _forcados or _forcado_todos is not None or _conta_ativa(sindicato_id, db) is not None

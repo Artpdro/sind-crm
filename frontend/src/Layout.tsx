@@ -1,10 +1,31 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
-import { useAuth, podeEscrever, ROTULO_PERFIL } from "./auth";
+import { api } from "./api";
+import { ehAdmin, ehSuper, podeEscrever, ROTULO_PERFIL, useAuth, type Sindicato } from "./auth";
 import logo from "./assets/logo.png";
 import logoBranca from "./assets/logo-branca.png";
 
 
+
+/** Superadmin: escolhe em qual sindicato trabalha. Trocar recarrega a página inteira (nada do sindicato anterior fica na tela). */
+function SeletorSindicato() {
+  const { user } = useAuth();
+  const [lista, setLista] = useState<Sindicato[]>([]); const [erro, setErro] = useState("");
+  useEffect(() => { api<{ sindicatos: Sindicato[] }>("/api/sessao/sindicatos").then((r) => setLista(r.sindicatos)).catch(() => setLista([])); }, []);
+  async function trocar(id: string) {
+    setErro("");
+    try { await api("/api/sessao/sindicato", { method: "POST", body: { sindicato_id: Number(id) } }); window.location.assign("/"); }
+    catch { setErro("Não foi possível trocar de sindicato."); }
+  }
+  return (
+    <label className="seletor-sindicato">Sindicato
+      <select value={user?.sindicato?.id ?? ""} onChange={(e) => void trocar(e.target.value)} aria-label="Sindicato em que você está trabalhando">
+        {!user?.sindicato && <option value="">Escolha um sindicato…</option>}
+        {lista.map((s) => <option key={s.id} value={s.id}>{s.nome}</option>)}
+      </select>{erro && <span className="error"> {erro}</span>}
+    </label>
+  );
+}
 
 export default function Layout({ children }: { children: ReactNode }) {
   const { user, logout } = useAuth();
@@ -30,10 +51,12 @@ export default function Layout({ children }: { children: ReactNode }) {
                 <NavLink to="/consultar" end={false} onClick={() => setOpen(false)}>Consultar</NavLink>
                 <NavLink to="/relatorios" end={false} onClick={() => setOpen(false)}>Relatórios</NavLink>
                 {podeEscrever(user) && <NavLink to="/localizacao" end={false} onClick={() => setOpen(false)}>Localização</NavLink>}
-                {user.role === "admin" && <NavLink to="/importar" end={false} onClick={() => setOpen(false)}>Importar</NavLink>}
-                {user.role === "admin" && <NavLink to="/asaas" end={false} onClick={() => setOpen(false)}>Asaas</NavLink>}
-                {user.role === "admin" && <NavLink to="/usuarios" end={false} onClick={() => setOpen(false)}>Usuários</NavLink>}
-                {user.role === "admin" && <NavLink to="/cadastros" end={false} onClick={() => setOpen(false)}>Cadastros</NavLink>}
+                {ehAdmin(user) && <NavLink to="/importar" end={false} onClick={() => setOpen(false)}>Importar</NavLink>}
+                {ehAdmin(user) && <NavLink to="/asaas" end={false} onClick={() => setOpen(false)}>Asaas</NavLink>}
+                {ehSuper(user) && <NavLink to="/sindicatos" end={false} onClick={() => setOpen(false)}>Sindicatos</NavLink>}
+                {ehAdmin(user) && <NavLink to="/usuarios" end={false} onClick={() => setOpen(false)}>Usuários</NavLink>}
+                {ehAdmin(user) && <NavLink to="/cadastros" end={false} onClick={() => setOpen(false)}>Cadastros</NavLink>}
+                {ehSuper(user) ? <SeletorSindicato /> : user.sindicato && <span className="sindicato-ativo">{user.sindicato.nome}</span>}
                 <span className="who"><strong>{user.username}</strong><br />{ROTULO_PERFIL[user.role]}</span>
                 <button className="btn btn-ghost" onClick={async () => { await logout(); nav("/login"); }}>Sair</button>
               </nav>

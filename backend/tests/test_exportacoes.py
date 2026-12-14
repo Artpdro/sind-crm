@@ -82,8 +82,8 @@ def test_resumo_individual_pdf_com_cadastro_financeiro_boletos_e_historico(cenar
     c, ids = cenario
     eid = ids["misto"]
     with owner_engine.begin() as db:
-        db.execute(text("INSERT INTO asaas_cobranca_historico (cobranca_id, empresa_id, evento, status_depois, origem) "
-                        "SELECT asaas_id, empresa_id, 'PAYMENT_OVERDUE', status, 'webhook' FROM asaas_cobrancas WHERE empresa_id = :e AND status = 'OVERDUE'"), {"e": eid})
+        db.execute(text("INSERT INTO asaas_cobranca_historico (sindicato_id, cobranca_id, empresa_id, evento, status_depois, origem) "
+                        "SELECT sindicato_id, asaas_id, empresa_id, 'PAYMENT_OVERDUE', status, 'webhook' FROM asaas_cobrancas WHERE empresa_id = :e AND status = 'OVERDUE'"), {"e": eid})
     t = _pdf_texto(c.get(f"/api/exportar/empresas/{eid}/resumo.pdf"))
     assert "Resumo da empresa" in t and "Vencida E Futura" in t and "Dados cadastrais" in t
     assert "Em débito" in t and "R$ 100,00" in t and "R$ 200,00" in t

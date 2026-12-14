@@ -43,7 +43,7 @@ def main(argv=None, saida=print) -> int:
         return 0
     init_db(get_engine())
     with get_engine().connect() as db:
-        n = svc.reprocessar(db, "todas")
+        n = svc.reprocessar(db, None, "todas")  # operador: todos os sindicatos
     saida(f"{n} empresas devolvidas à fila; o servidor as refaz em segundo plano (ou rode: python -m scripts.geocode). Localizações manuais são mantidas.")
     return 0
 

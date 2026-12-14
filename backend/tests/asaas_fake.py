@@ -3,12 +3,17 @@ parcelamento, idempotência por externalReference, links do boleto, erros no for
 Serve só para testes automáticos; o teste contra o Sandbox real é feito na máquina do usuário com a chave dele."""
 import json
 import re
+
+import pytest
+from sqlalchemy import text
 from datetime import date, datetime
 from urllib.parse import parse_qs, urlparse
 
 from app.modules.asaas.client import AsaasClient, AsaasIndisponivel
 
 CHAVE = "$aact_teste_" + "x" * 30
+CHAVE_A = "$aact_teste_A_" + "a" * 28  # contas distintas (sindicato A e B) para os testes de multiconta
+CHAVE_B = "$aact_teste_B_" + "b" * 28
 
 
 def cnpj_valido(base12: str) -> str:
@@ -26,7 +31,8 @@ def cnpj(n: int) -> str:
 
 
 class FakeAsaas:
-    def __init__(self):
+    def __init__(self, chave: str = CHAVE, base: int = 0):
+        self.chave = chave  # cada conta simulada só aceita a PRÓPRIA chave
         self.clientes: dict[str, dict] = {}
         self.cobrancas: dict[str, dict] = {}
         self.parcelamentos: dict[str, dict] = {}
@@ -34,7 +40,7 @@ class FakeAsaas:
         self.chamadas: list[tuple[str, str, dict | None]] = []
         self.falhas: list = []  # próximos resultados forçados: int (status HTTP), "timeout" ou "ok" (chamada normal)
         self.perder_resposta_ao_criar = False  # cria no "Asaas" mas a resposta se perde (timeout)
-        self._n = 0
+        self._n = base  # contas diferentes começam em faixas diferentes: ids do Asaas não se repetem entre contas
 
     # ───────── ajudas de teste ─────────
     def novo_id(self, pref: str) -> str:
@@ -74,7 +80,7 @@ class FakeAsaas:
         return sum(1 for m, u, _ in self.chamadas if m == metodo and trecho in u)
 
     def cliente(self, **kw) -> AsaasClient:
-        return AsaasClient(CHAVE, "sandbox", transporte=self, espera=lambda s: None, **kw)
+        return AsaasClient(self.chave, "sandbox", transporte=self, espera=lambda s: None, **kw)
 
     # ───────── transporte ─────────
     def __call__(self, metodo, url, headers, corpo, timeout):
@@ -89,7 +95,7 @@ class FakeAsaas:
         u = urlparse(url)
         if u.hostname == "sandbox.asaas.com":  # PDF do boleto
             return 200, {}, b"%PDF-1.4 boleto"
-        if headers.get("access_token") != CHAVE:
+        if headers.get("access_token") != self.chave:
             return 401, {}, json.dumps({"errors": [{"code": "invalid_access_token", "description": "A chave de API informada não pertence a esta conta."}]}).encode()
         if "User-Agent" not in headers:
             return 400, {}, b'{"errors":[{"code":"missing_user_agent","description":"User-Agent obrigatorio"}]}'
@@ -111,6 +117,8 @@ class FakeAsaas:
         return st, {}, json.dumps(d).encode()
 
     def _rota(self, m, c, q, d):
+        if c == "/finance/balance":
+            return self._ok({"balance": 1234.56})
         if c == "/customers":
             if m == "GET":
                 itens = [x for x in self.clientes.values() if not x["deleted"] and (not q.get("cpfCnpj") or x["cpfCnpj"] == q["cpfCnpj"])]
@@ -221,3 +229,42 @@ def _mais_meses(iso: str, n: int) -> str:
 class _Erro(Exception):
     def __init__(self, status, code, msg):
         self.status, self.code, self.msg = status, code, msg
+
+
+class ContasFake:
+    """Várias contas do Asaas simuladas atrás de UM transporte: a chave do cabeçalho decide em qual conta a chamada cai
+    (chave desconhecida = 401, como o Asaas). Use `ac.usar_transporte(contas)` para os clientes montados a partir de asaas_contas."""
+
+    def __init__(self, **por_nome: "FakeAsaas"):
+        self.nomes = por_nome
+        self.por_chave = {f.chave: f for f in por_nome.values()}
+        self.chaves_vistas: list[str] = []  # toda chave usada em alguma chamada (para provar qual conta foi tocada)
+
+    def __getitem__(self, nome: str) -> "FakeAsaas":
+        return self.nomes[nome]
+
+    def __call__(self, metodo, url, headers, corpo, timeout):
+        chave = headers.get("access_token")
+        if chave is not None:
+            self.chaves_vistas.append(chave)
+        alvo = self.por_chave.get(chave)
+        if alvo is None:
+            if urlparse(url).hostname == "sandbox.asaas.com":  # PDF do boleto não usa a chave
+                return 200, {}, b"%PDF-1.4 boleto"
+            return 401, {}, json.dumps({"errors": [{"code": "invalid_access_token", "description": "A chave de API informada não pertence a esta conta."}]}).encode()
+        return alvo(metodo, url, headers, corpo, timeout)
+
+
+@pytest.fixture(autouse=True)
+def segredo_app(monkeypatch):
+    """APP_SECRET_KEY de teste (as chaves do Asaas são cifradas com ela). Os testes que a importam a recebem automaticamente."""
+    from app.config import get_settings
+    monkeypatch.setattr(get_settings(), "app_secret_key", "k" * 16 + "teste-segredo-mestre-do-app" + "z" * 8)
+
+
+def gravar_conta(engine, sindicato_id=1, chave=CHAVE, ambiente="sandbox", token=None, email=None, minutos=30) -> str:
+    """Cria a conta Asaas (cifrada) do sindicato, como o PUT /api/sindicatos/{id}/asaas faria. Devolve o webhook_id."""
+    from app.modules.sindicatos import contas
+    with engine.begin() as db:
+        contas.gravar_conta(db, sindicato_id, api_key=chave, ambiente=ambiente, webhook_token=token, webhook_email=email, sync_auto_minutos=minutos)
+        return db.execute(text("SELECT webhook_id FROM asaas_contas WHERE sindicato_id = :s"), {"s": sindicato_id}).scalar_one()

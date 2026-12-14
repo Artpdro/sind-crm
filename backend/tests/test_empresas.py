@@ -171,7 +171,8 @@ def test_visualizador_le_mas_nao_escreve(login, make_user):
     assert v.post("/api/empresas", json=EMP, headers=hv).status_code == 403
     assert v.patch(f"/api/empresas/{e['id']}", json={"version": 1, "nome": "X"}, headers=hv).status_code == 403
     assert v.delete(f"/api/empresas/{e['id']}", headers=hv).status_code == 403
-    assert v.post(f"/api/empresas/{e['id']}/interacoes", json={"tipo": "visita", "descricao": "x"}, headers=hv).status_code == 403
+    # Regra atual: o Usuário Comum REGISTRA visitas/observações (só acrescenta), mas não muda a situação da empresa.
+    assert v.post(f"/api/empresas/{e['id']}/interacoes", json={"tipo": "visita", "descricao": "x"}, headers=hv).status_code == 201
     v.close()
 
 

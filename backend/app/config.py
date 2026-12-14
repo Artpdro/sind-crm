@@ -48,6 +48,9 @@ class Settings(BaseSettings):
     asaas_webhook_email: str = ""  # contato exigido ao registrar o webhook
     asaas_sync_auto_minutos: int = 30  # conferência automática (clientes + cobranças) pela API; 0 desliga
     asaas_timeout: float = 20.0
+    # Chave mestra que cifra, no banco, as chaves do Asaas de cada sindicato. Fica SÓ no .env (nunca no banco nem no git).
+    # Obrigatória em produção. Guarde uma cópia à parte dos backups: sem ela as chaves do Asaas precisam ser digitadas de novo.
+    app_secret_key: str = ""
     frontend_base_url: str = "http://localhost:5173"
     frontend_dist: str = ""  # vazio = ../frontend/dist (telas compiladas servidas pelo próprio servidor na versão local)
     smtp_host: str = ""
@@ -95,6 +98,8 @@ class Settings(BaseSettings):
                 raise ValueError("COOKIE_SECURE deve ser true em produção")
             if "*" in self.origins:
                 raise ValueError("ALLOWED_ORIGINS não pode conter '*'")
+            if len(self.app_secret_key.strip()) < 32:
+                raise ValueError("APP_SECRET_KEY (32+ caracteres) é obrigatória em produção: ela cifra as chaves do Asaas")
         return self
 
 

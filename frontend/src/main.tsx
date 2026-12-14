@@ -18,6 +18,7 @@ import Localizacao from "./pages/Localizacao";
 import Mapa from "./pages/Mapa";
 import Relatorios from "./pages/Relatorios";
 import Login from "./pages/Login";
+import Sindicatos from "./pages/Sindicatos";
 import { ForgotPassword, ResetPassword } from "./pages/Reset";
 import "@fontsource-variable/montserrat";
 import "@fontsource/cinzel/500.css";
@@ -38,7 +39,14 @@ function Protected({ children }: { children: React.ReactElement }) {
 // Telas só para quem pode escrever / para admin (o backend valida de qualquer forma).
 function Role({ roles, children }: { roles: string[]; children: React.ReactElement }) {
   const { user } = useAuth();
-  return user && roles.includes(user.role) ? children : <Navigate to="/" replace />;
+  // "admin" vale também para o superadmin; "superadmin" é só dele.
+  const ok = !!user && (roles.includes(user.role) || (user.role === "superadmin" && roles.includes("admin")));
+  return ok ? children : <Navigate to="/" replace />;
+}
+// Telas de dados do sindicato: o superadmin precisa ter escolhido um sindicato (senão a API responderia 409).
+function ComSindicato({ children }: { children: React.ReactElement }) {
+  const { user } = useAuth();
+  return user?.role === "superadmin" && !user.sindicato ? <Navigate to="/sindicatos" replace /> : children;
 }
 function NeedsSession({ children }: { children: React.ReactElement }) {
   const { user, loading } = useAuth();
@@ -56,20 +64,21 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
             <Route path="/esqueci-senha" element={<ForgotPassword />} />
             <Route path="/redefinir-senha" element={<ResetPassword />} />
             <Route path="/trocar-senha" element={<NeedsSession><ChangePassword /></NeedsSession>} />
-            <Route path="/" element={<Protected><Home /></Protected>} />
-            <Route path="/empresas" element={<Protected><Empresas /></Protected>} />
-            <Route path="/empresas/nova" element={<Protected><Role roles={["admin"]}><EmpresaForm /></Role></Protected>} />
-            <Route path="/empresas/:id" element={<Protected><EmpresaPerfil /></Protected>} />
-            <Route path="/empresas/:id/editar" element={<Protected><Role roles={["admin"]}><EmpresaForm /></Role></Protected>} />
-            <Route path="/consultar" element={<Protected><Consultar /></Protected>} />
-            <Route path="/importar" element={<Protected><Role roles={["admin"]}><Importar /></Role></Protected>} />
-            <Route path="/mapa" element={<Protected><Mapa /></Protected>} />
-            <Route path="/grupos" element={<Protected><Grupos /></Protected>} />
-            <Route path="/relatorios" element={<Protected><Relatorios /></Protected>} />
-            <Route path="/localizacao" element={<Protected><Role roles={["admin"]}><Localizacao /></Role></Protected>} />
+            <Route path="/" element={<Protected><ComSindicato><Home /></ComSindicato></Protected>} />
+            <Route path="/empresas" element={<Protected><ComSindicato><Empresas /></ComSindicato></Protected>} />
+            <Route path="/empresas/nova" element={<Protected><ComSindicato><Role roles={["admin"]}><EmpresaForm /></Role></ComSindicato></Protected>} />
+            <Route path="/empresas/:id" element={<Protected><ComSindicato><EmpresaPerfil /></ComSindicato></Protected>} />
+            <Route path="/empresas/:id/editar" element={<Protected><ComSindicato><Role roles={["admin"]}><EmpresaForm /></Role></ComSindicato></Protected>} />
+            <Route path="/consultar" element={<Protected><ComSindicato><Consultar /></ComSindicato></Protected>} />
+            <Route path="/importar" element={<Protected><ComSindicato><Role roles={["admin"]}><Importar /></Role></ComSindicato></Protected>} />
+            <Route path="/mapa" element={<Protected><ComSindicato><Mapa /></ComSindicato></Protected>} />
+            <Route path="/grupos" element={<Protected><ComSindicato><Grupos /></ComSindicato></Protected>} />
+            <Route path="/relatorios" element={<Protected><ComSindicato><Relatorios /></ComSindicato></Protected>} />
+            <Route path="/localizacao" element={<Protected><ComSindicato><Role roles={["admin"]}><Localizacao /></Role></ComSindicato></Protected>} />
+            <Route path="/sindicatos" element={<Protected><Role roles={["superadmin"]}><Sindicatos /></Role></Protected>} />
             <Route path="/usuarios" element={<Protected><Role roles={["admin"]}><Usuarios /></Role></Protected>} />
-            <Route path="/cadastros" element={<Protected><Role roles={["admin"]}><Cadastros /></Role></Protected>} />
-            <Route path="/asaas" element={<Protected><Role roles={["admin"]}><Asaas /></Role></Protected>} />
+            <Route path="/cadastros" element={<Protected><ComSindicato><Role roles={["admin"]}><Cadastros /></Role></ComSindicato></Protected>} />
+            <Route path="/asaas" element={<Protected><ComSindicato><Role roles={["admin"]}><Asaas /></Role></ComSindicato></Protected>} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
         </Layout>

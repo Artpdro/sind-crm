@@ -3,6 +3,8 @@ Regras de integridade ficam no BANCO: PK interna, CNPJ UNIQUE, CHECKs, chaves es
 histórico e auditoria imutáveis por trigger."""
 from sqlalchemy.engine import Engine
 
+from app import migracao_v12
+
 NOW = "strftime('%Y-%m-%d %H:%M:%f','now')"
 
 _SCHEMA_TEMPLATE = """
@@ -401,7 +403,7 @@ COMMIT;
 """.replace("__NOW__", NOW)  # nosec B608 (constante do código)
 
 SCHEMA_V11_SQL = """
--- Dois perfis apenas: admin (Administrador) e comum (Usuário Comum: só consulta e relatórios).
+-- Perfis: admin (Administrador) e comum (Usuário Comum: consulta, relatórios e registro de visitas).
 -- 'operador' e 'visualizador' viram 'comum'. Reconstrução da tabela (12 passos do SQLite) com chaves
 -- estrangeiras desligadas, para o DROP não apagar sessões em cascata. O backup pré-migração é automático.
 PRAGMA foreign_keys=OFF;
@@ -566,7 +568,8 @@ COMMIT;
 """.replace("__NOW__", NOW)  # nosec B608 (constante do código)
 
 MIGRACOES = [(1, SCHEMA_SQL), (2, SCHEMA_V2_SQL), (3, SCHEMA_V3_SQL), (4, SCHEMA_V4_SQL), (5, SCHEMA_V5_SQL), (6, SCHEMA_V6_SQL), (7, SCHEMA_V7_SQL),
-             (8, SCHEMA_V8_SQL), (9, SCHEMA_V9_SQL), (10, SCHEMA_V10_SQL), (11, SCHEMA_V11_SQL)]
+             (8, SCHEMA_V8_SQL), (9, SCHEMA_V9_SQL), (10, SCHEMA_V10_SQL), (11, SCHEMA_V11_SQL),
+             (12, migracao_v12.migrar)]  # v12: multitenancy por sindicato (função Python; ver migracao_v12.py)
 
 
 def _backup_antes_de_migrar(drv, engine: Engine, primeira: int) -> None:
@@ -605,7 +608,10 @@ def init_db(engine: Engine) -> bool:
             _backup_antes_de_migrar(drv, engine, pendentes[0])  # banco com dados + migração pendente: copia antes de mexer
         for versao, sql in MIGRACOES:
             if versao not in feitas:
-                drv.executescript(sql)
+                if callable(sql):
+                    sql(drv)
+                else:
+                    drv.executescript(sql)
                 aplicou = True
         return aplicou
     finally:
