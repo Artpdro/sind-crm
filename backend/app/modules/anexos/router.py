@@ -97,10 +97,15 @@ def anexos_das_interacoes(db: Connection, sid: int, ids: list[int]) -> dict[int,
 
 @router.post("/{empresa_id}/interacoes/{interacao_id}/anexos", status_code=201)
 def enviar_anexo(empresa_id: int, interacao_id: int, request: Request, arquivo: UploadFile = File(...),
-                 ctx=Depends(permissions.ctx_escrever), db: Connection = Depends(get_db)):
+                 ctx=Depends(permissions.ctx_registrar), db: Connection = Depends(get_db)):
     s = get_settings()
     sid = ctx.sindicato_id
     _interacao(db, sid, empresa_id, interacao_id)
+    # Usuário Comum só anexa à interação QUE ELE registrou (não mexe no histórico de outras pessoas); quem edita cadastro anexa a qualquer uma.
+    if not permissions.tem(ctx.role, permissions.Perm.ESCREVER):
+        dono = db.execute(text("SELECT usuario_id FROM interacoes WHERE id = :i AND sindicato_id = :sid"), {"i": interacao_id, "sid": sid}).scalar_one_or_none()
+        if dono != ctx.user_id:
+            raise HTTPException(status_code=403, detail="Você só pode anexar arquivos às interações que você mesmo registrou.")
     if not ratelimit.allow(db, "anexo_upload", str(ctx.user_id), 120, 3600):
         db.commit()
         raise HTTPException(status_code=429, detail="Muitos envios de anexos. Aguarde um pouco antes de tentar de novo.")

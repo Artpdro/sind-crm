@@ -72,25 +72,27 @@ def test_rebaixar_usuario_derruba_suas_sessoes(login, make_user):
         assert op.get("/api/auth/me").status_code == 401
 
 
-def test_race_dois_admins_se_rebaixando_ao_mesmo_tempo(login, make_user, owner_engine):
-    """Concorrência: nunca pode sobrar zero administradores."""
+def test_race_dois_superadmins_se_rebaixando_ao_mesmo_tempo(login, make_user, owner_engine):
+    """Concorrência: nunca pode sobrar zero superadmins (o administrador de sindicato, em si, pode ser rebaixado:
+    quem o restaura é o superadmin; mas o último superadmin é o que mantém o sistema administrável)."""
     import threading
     from fastapi.testclient import TestClient
     from app.main import app
-    a, ha = login("adm1", "admin")
-    make_user("adm2", "admin")
+    a, ha = login("sup1", "superadmin")
+    make_user("sup2", "superadmin")
     b = TestClient(app, base_url="http://localhost:5173")
-    rb = b.post("/api/auth/login", json={"username": "adm2", "password": PASSWORD}, headers=ORIGIN)
+    rb = b.post("/api/auth/login", json={"username": "sup2", "password": PASSWORD}, headers=ORIGIN)
     hb = {**ORIGIN, "X-CSRF-Token": rb.json()["csrf_token"]}
     ids = {u["username"]: u["id"] for u in a.get("/api/users").json()}
     res = []
     def go(cl, h, target):
-        res.append(cl.patch(f"/api/users/{target}", json={"role": "comum"}, headers=h).status_code)
-    ts = [threading.Thread(target=go, args=(a, ha, ids["adm2"])), threading.Thread(target=go, args=(b, hb, ids["adm1"]))]
+        res.append(cl.patch(f"/api/users/{target}", json={"role": "comum", "sindicato_id": 1}, headers=h).status_code)
+    ts = [threading.Thread(target=go, args=(a, ha, ids["sup2"])), threading.Thread(target=go, args=(b, hb, ids["sup1"]))]
     [t.start() for t in ts]; [t.join() for t in ts]
     with owner_engine.begin() as c:
-        admins = c.execute(text("SELECT count(*) FROM users WHERE role='admin' AND is_active")).scalar_one()
-    assert admins >= 1  # invariante: nunca zero administradores
+        sup = c.execute(text("SELECT count(*) FROM users WHERE role='superadmin' AND is_active")).scalar_one()
+    assert sup >= 1, res  # invariante: nunca zero superadmins
+    assert 200 in res, res  # a corrida tem de ser real: um dos pedidos vale; o outro é barrado (409), não recusado por validação
     b.close()
 
 

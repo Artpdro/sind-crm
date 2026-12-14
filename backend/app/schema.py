@@ -403,7 +403,7 @@ COMMIT;
 """.replace("__NOW__", NOW)  # nosec B608 (constante do código)
 
 SCHEMA_V11_SQL = """
--- Dois perfis apenas: admin (Administrador) e comum (Usuário Comum: só consulta e relatórios).
+-- Perfis: admin (Administrador) e comum (Usuário Comum: consulta, relatórios e registro de visitas).
 -- 'operador' e 'visualizador' viram 'comum'. Reconstrução da tabela (12 passos do SQLite) com chaves
 -- estrangeiras desligadas, para o DROP não apagar sessões em cascata. O backup pré-migração é automático.
 PRAGMA foreign_keys=OFF;

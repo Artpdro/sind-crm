@@ -32,7 +32,7 @@ export default function Usuarios() {
   return (
     <section>
       <h1>Usuários</h1>
-      <p className="muted">{sou && <><strong>Superadministrador</strong>: gerencia todos os sindicatos, as contas do Asaas e os usuários de qualquer sindicato. </>}<strong>Administrador</strong>: acesso total ao <em>seu</em> sindicato. <strong>Usuário Comum</strong>: só consulta, filtra, exporta e emite relatórios; não altera nada.</p>
+      <p className="muted">{sou && <><strong>Superadministrador</strong>: gerencia todos os sindicatos, as contas do Asaas e os usuários de qualquer sindicato. </>}<strong>Administrador</strong>: acesso total ao <em>seu</em> sindicato. <strong>Usuário Comum</strong>: consulta, filtra, exporta e registra visitas e observações (com foto opcional); não altera o cadastro das empresas.</p>
       {!sou && user?.sindicato && <p className="muted">Você gerencia os usuários do sindicato <strong>{user.sindicato.nome}</strong>.</p>}
       {err && <p role="alert" className="error">{err}</p>}{ok && <p role="status" className="ok-msg">{ok}</p>}
       <article className="card"><h2>Novo usuário</h2>

@@ -257,9 +257,12 @@ def listar_interacoes(empresa_id: int, page: int = Query(1, ge=1, le=100000), pa
 
 
 @router.post("/{empresa_id}/interacoes", status_code=201)
-def criar_interacao(empresa_id: int, body: InteracaoIn, request: Request, ctx=Depends(permissions.ctx_escrever),
+def criar_interacao(empresa_id: int, body: InteracaoIn, request: Request, ctx=Depends(permissions.ctx_registrar),
                     db: Connection = Depends(get_db)):
     sid = ctx.sindicato_id
+    # Registrar visita/observação é do Usuário Comum; MUDAR a situação da empresa continua sendo de quem edita cadastro.
+    if body.situacao_resultante_id is not None and not permissions.tem(ctx.role, permissions.Perm.ESCREVER):
+        raise HTTPException(status_code=403, detail="Sem permissão para alterar a situação da empresa.")
     emp = db.execute(text("SELECT id, situacao_id FROM empresas WHERE id = :i AND sindicato_id = :sid AND deleted_at IS NULL"), {"i": empresa_id, "sid": sid}).mappings().first()
     if not emp:
         raise HTTPException(status_code=404, detail="Empresa não encontrada.")
