@@ -20,7 +20,9 @@ Três perfis. A regra vive em `backend/app/security/permissions.py` e `security/
 | Capacidade | Usuário Comum (`comum`) | Administrador (`admin`) | Superadmin (`superadmin`) |
 |---|---|---|---|
 | Ver dados do **seu** sindicato; exportar lista/resumo (Excel/PDF) | sim | sim | sim (do sindicato ativo) |
-| Cadastrar/editar/excluir empresas, interações, anexos; importar; boletos | **não (403)** | sim | sim |
+| **Registrar** visita/observação (tipo “outro”) e anexar foto/arquivo à própria interação | **sim** | sim | sim |
+| Mudar a **situação** da empresa (pela interação) | **não (403)** | sim | sim |
+| Cadastrar/editar/excluir empresas; remover anexos; importar; boletos | **não (403)** | sim | sim |
 | Sincronizar o Asaas e registrar o aviso imediato **da conta do seu sindicato** | **não (403)** | sim | sim |
 | Ver/cadastrar/trocar a **chave** do Asaas | **não** | **não** | sim |
 | Usuários do **seu** sindicato (nunca superadmin) | **não** | sim | todos |

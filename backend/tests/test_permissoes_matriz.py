@@ -19,6 +19,8 @@ LIVRES = {  # rotas públicas por desenho (autenticam por outro meio ou ainda n�
     ("POST", "/api/asaas/webhook"),  # autenticado por token próprio (testado em test_asaas_clientes)
     ("POST", "/api/asaas/webhook/{webhook_id}"),  # idem, por conta/sindicato (testado em test_asaas_multiconta)
 }
+# O Usuário Comum REGISTRA (só acrescenta): visita/observação e anexo à própria interação. Comportamento em test_comum_registra.py.
+COMUM_REGISTRA = {("POST", "/api/empresas/{empresa_id}/interacoes"), ("POST", "/api/empresas/{empresa_id}/interacoes/{interacao_id}/anexos")}
 # Rotas exclusivas do superadmin (gerir sindicatos, chaves do Asaas, trocar de sindicato): administrador e comum levam 403.
 SO_SUPER = {"/api/sessao/sindicato"}
 
@@ -72,7 +74,7 @@ def test_sem_login_nega(client, m, path):
     assert r.status_code == 401, (m, path, r.status_code)
 
 
-@pytest.mark.parametrize("m,path", [x for x in ROTAS if x[0] != "GET" or x[1] in LEITURA_SO_ADMIN])
+@pytest.mark.parametrize("m,path", [x for x in ROTAS if (x[0] != "GET" or x[1] in LEITURA_SO_ADMIN) and x not in COMUM_REGISTRA])
 def test_usuario_comum_nao_altera_nem_ve_area_administrativa(login, m, path):
     c, h = login("comum1", "comum")
     r = c.request(m, _url(path), json=_corpo(m, path), headers=h)
@@ -107,6 +109,7 @@ def test_papel_desconhecido_nao_tem_nenhuma_permissao():
     for perm in permissions.Perm:
         assert not permissions.tem("operador", perm) and not permissions.tem(None, perm) and not permissions.tem("", perm)
     assert permissions.tem("comum", permissions.Perm.EXPORTAR) and not permissions.tem("comum", permissions.Perm.ESCREVER)
+    assert permissions.tem("comum", permissions.Perm.REGISTRAR) and not permissions.tem("comum", permissions.Perm.ADMINISTRAR)
     # administrador de sindicato tem tudo, menos o que é global (sindicatos e chaves do Asaas)
     assert all(permissions.tem("admin", p) for p in permissions.Perm if p is not permissions.Perm.GLOBAL)
     assert not permissions.tem("admin", permissions.Perm.GLOBAL) and not permissions.tem("comum", permissions.Perm.GLOBAL)

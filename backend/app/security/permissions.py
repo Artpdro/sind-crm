@@ -4,7 +4,8 @@ Perfis:
   superadmin – sem sindicato: cadastra sindicatos, contas Asaas e usuários de qualquer sindicato; trabalha em UM sindicato
                ativo por vez (escolhido na sessão) e, dentro dele, faz tudo.
   admin      – Administrador de UM sindicato: acesso total dentro dele. Não vê chaves do Asaas nem outros sindicatos.
-  comum      – Usuário Comum: somente consulta e emissão de relatórios/exportações, dentro do seu sindicato. Nunca altera dado algum.
+  comum      – Usuário Comum: consulta, exporta e REGISTRA visitas/observações (com foto ou arquivo opcional) nas empresas do seu
+               sindicato. Não altera cadastro, situação, grupos, boletos nem exclui nada.
 
 As rotas não comparam papéis diretamente: declaram a permissão de que precisam
 (`Depends(exigir(Perm.ESCREVER))`) e este módulo decide. A checagem acontece sempre no servidor,
@@ -20,7 +21,8 @@ from app.security import sessions, tenant
 class Perm(StrEnum):
     VER = "ver"                    # dashboard, empresas, financeiro, boletos, mapa, filtros
     EXPORTAR = "exportar"          # listas e resumos em Excel/PDF, relatórios
-    ESCREVER = "escrever"          # cadastrar/editar/excluir empresas, grupos, anexos, interações, boletos, localização
+    REGISTRAR = "registrar"        # só ACRESCENTAR: nova interação (visita/observação) e anexar foto/arquivo a ela
+    ESCREVER = "escrever"          # cadastrar/editar/excluir empresas, grupos, boletos, localização, situação
     ADMINISTRAR = "administrar"    # dentro do sindicato: usuários, integrações, configurações, importação, auditoria
     GLOBAL = "global"              # só superadmin: sindicatos, contas Asaas, usuários de qualquer sindicato
 
@@ -31,7 +33,7 @@ ROTULO = {"superadmin": "Superadministrador", "admin": "Administrador", "comum":
 _CONCEDIDAS: dict[str, frozenset[Perm]] = {
     "superadmin": frozenset(Perm),
     "admin": frozenset(Perm) - {Perm.GLOBAL},
-    "comum": frozenset({Perm.VER, Perm.EXPORTAR}),
+    "comum": frozenset({Perm.VER, Perm.EXPORTAR, Perm.REGISTRAR}),
 }
 
 
@@ -66,6 +68,7 @@ def exigir_ctx(perm: Perm):
 
 ctx_ver = exigir_ctx(Perm.VER)
 ctx_exportar = exigir_ctx(Perm.EXPORTAR)
+ctx_registrar = exigir_ctx(Perm.REGISTRAR)
 ctx_escrever = exigir_ctx(Perm.ESCREVER)
 ctx_admin = exigir_ctx(Perm.ADMINISTRAR)
 so_super = exigir(Perm.GLOBAL)

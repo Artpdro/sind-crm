@@ -8,7 +8,7 @@ Estado: **Fases 1 e 2**
 - Fase 4: **geocodificação automática** (toda empresa nova ou com endereço alterado é mapeada sozinha) e **Mapa de Empresas** (pesquisa por rua/bairro/número/cidade, pares/ímpares, filtros, lista, agrupamento de marcadores).
 - Próximas: PDF e dashboard (Fase 5), revisão final de segurança (Fase 6).
 
-**Uso no dia a dia (Windows, sem VS Code): dê dois cliques em `INICIAR.bat`** (veja abaixo). Em desenvolvimento, acesse por `http://localhost:5173`. Perfis: Visualizador só consulta; Operador cadastra, edita e registra interações; Administrador também exclui empresas e gerencia cadastros e usuários.
+**Uso no dia a dia (Windows, sem VS Code): dê dois cliques em `INICIAR.bat`** (veja abaixo). Em desenvolvimento, acesse por `http://localhost:5173`. Perfis: **Usuário Comum** consulta, exporta e registra visitas/observações com foto ou arquivo opcional; **Administrador** (de um sindicato) também cadastra, edita e gerencia usuários; **Superadmin** gerencia todos os sindicatos.
 
 ## Versão para uso local no Windows (sem VS Code, sem Node)
 
@@ -153,7 +153,7 @@ Com a API parada, copie `backend/data/sindnorte.db` (e, se existirem, os arquivo
 ## Vários sindicatos, perfis e segredo mestre
 
 - **Sindicatos:** um servidor atende vários sindicatos com **isolamento total** (empresas, usuários, anexos, relatórios, auditoria e conta do Asaas separados). O mesmo CNPJ pode existir em mais de um. Detalhes e provas em `docs/SEGURANCA.md`.
-- **Perfis:** `superadmin` (dono do sistema; gerencia sindicatos, chaves do Asaas e usuários de qualquer sindicato; trabalha em um sindicato por vez, pelo seletor no topo), `admin` (administra **um** sindicato; não vê a chave do Asaas) e `comum` (só consulta e exporta).
+- **Perfis:** `superadmin` (dono do sistema; gerencia sindicatos, chaves do Asaas e usuários de qualquer sindicato; trabalha em um sindicato por vez, pelo seletor no topo), `admin` (administra **um** sindicato; não vê a chave do Asaas) e `comum` (consulta, exporta e **registra visitas/observações** com foto opcional, sem alterar cadastro, situação, grupos nem boletos).
 - **`APP_SECRET_KEY`** (`.env`, obrigatório em produção, 32+ caracteres): cifra as chaves do Asaas no banco. Mantenha fora do git e fora dos backups.
 - **Atualizando um sistema que já existia:** ao subir esta versão o banco é migrado (backup automático `pre-migracao-v12-*`); tudo que já existia vai para o sindicato `SINDICATO_INICIAL_NOME` (padrão *Sindinorte*), os administradores antigos viram **superadmin** e os usuários comuns ficam nesse sindicato. Se a chave do Asaas estava no `.env`, rode `python -m scripts.migrar_asaas_env` uma vez.
 - Aviso: `docs/postgres-producao/` está **desatualizado** (anterior ao multi-sindicato).
