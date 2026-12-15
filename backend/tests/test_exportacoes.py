@@ -63,7 +63,7 @@ def test_xlsx_nao_vira_formula(login, owner_engine):
 def test_pdf_lista_tem_identificacao_data_filtros_e_so_as_empresas_filtradas(cenario):
     c, ids = cenario
     t = _pdf_texto(c.get("/api/exportar/empresas.pdf", params={"financeiro": "a_vencer"}))
-    assert "Sindnorte PE" in t and "Lista de empresas" in t and "Gerado em" in t
+    assert "Tavares de Melo Advogados Associados" in t and "Lista de empresas" in t and "Gerado em" in t
     assert "Situação financeira" in t and "Boletos a vencer" in t
     for nome in ("Aberta Futuro", "Vence Hoje", "Pix Aberto"):
         assert nome in t

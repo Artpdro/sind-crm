@@ -35,8 +35,8 @@ export default function Layout({ children }: { children: ReactNode }) {
     <div className="shell">
       <header className={user ? "topbar" : "topbar sem-menu"}>
         <div className="container topbar-in">
-          <Link to="/" className="brand" aria-label="Sindnorte PE — início">
-            <img src={logo} alt="Sindnorte PE" width={198} height={50} />
+          <Link to="/" className="brand" aria-label="Tavares de Melo — início">
+            <img src={logo} alt="Tavares de Melo Advogados Associados" width={212} height={54} />
           </Link>
           {user && (
             <>
@@ -67,10 +67,9 @@ export default function Layout({ children }: { children: ReactNode }) {
       <main className="container main">{children}</main>
       <footer className="footer">
         <div className="container footer-in">
-          <div><img src={logoBranca} alt="Sindnorte PE" width={236} height={60} /></div>
+          <div><img src={logoBranca} alt="Tavares de Melo Advogados Associados" width={236} height={60} /></div>
           <div className="footer-id">
-            <strong>Sindnorte PE — Sindicato Empresarial do Sistema Comércio</strong>
-            <span>CNC · Fecomércio · Sesc · Senac</span>
+            <strong>Tavares de Melo Advogados Associados - 40.683.169/0001-08</strong>
             <span>Feito por Arthur Pedro, CNPJ: 64.720.529/0001-62</span>
           </div>
         </div>

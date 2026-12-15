@@ -1,4 +1,4 @@
-# Sindnorte PE — Gestão de Empresas e Cobranças
+# Tavares de Melo Advogados Associados — Gestão de Empresas e Cobranças
 
 Sistema web de gestão de empresas (cadastro, consulta por CNPJ, visitas e observações com foto, mapa, importação de planilhas, relatórios em PDF/Excel) com **cobranças pelo Asaas** e **Relatório de Débitos** por empresa. Atende **vários sindicatos** no mesmo servidor, cada um totalmente isolado dos demais.
 

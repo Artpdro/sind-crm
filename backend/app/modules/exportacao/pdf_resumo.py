@@ -21,10 +21,10 @@ MAX_COB, MAX_HIST, MAX_INT = 150, 40, 30
 
 def _tabela(linhas, larguras, st, cabecalho=True):
     t = Table(linhas, colWidths=larguras, repeatRows=1 if cabecalho else 0)
-    estilo = [("VALIGN", (0, 0), (-1, -1), "TOP"), ("GRID", (0, 0), (-1, -1), 0.3, colors.HexColor("#cbd8e5")),
+    estilo = [("VALIGN", (0, 0), (-1, -1), "TOP"), ("GRID", (0, 0), (-1, -1), 0.3, colors.HexColor("#ddd4c2")),
               ("TOPPADDING", (0, 0), (-1, -1), 3), ("BOTTOMPADDING", (0, 0), (-1, -1), 3), ("LEFTPADDING", (0, 0), (-1, -1), 4), ("RIGHTPADDING", (0, 0), (-1, -1), 4)]
     if cabecalho:
-        estilo += [("BACKGROUND", (0, 0), (-1, 0), PRINCIPAL), ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#eff4f9")])]
+        estilo += [("BACKGROUND", (0, 0), (-1, 0), PRINCIPAL), ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f8f5ee")])]
     t.setStyle(TableStyle(estilo))
     return t
 
@@ -37,14 +37,14 @@ def gerar(*, e: dict, fin: dict, cobrancas: list[dict], historico: list[dict], i
     def rodape(canvas, doc):
         canvas.saveState()
         canvas.setFont("Helvetica", 7); canvas.setFillColor(colors.HexColor("#555555"))
-        canvas.drawString(15 * mm, 9 * mm, limpar(f"Sindnorte PE{base._sind(sindicato)} · Resumo da empresa · emitido em {agora} por {usuario}"))
+        canvas.drawString(15 * mm, 9 * mm, limpar(f"Tavares de Melo Advogados Associados{base._sind(sindicato)} · Resumo da empresa · emitido em {agora} por {usuario}"))
         canvas.drawRightString(A4[0] - 15 * mm, 9 * mm, f"Página {doc.page}")
         canvas.setStrokeColor(DOURADO); canvas.setLineWidth(1.2)
         canvas.line(15 * mm, A4[1] - 12 * mm, A4[0] - 15 * mm, A4[1] - 12 * mm)
         canvas.restoreState()
 
     doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=15 * mm, rightMargin=15 * mm, topMargin=17 * mm, bottomMargin=15 * mm,
-                            title=limpar(f"Resumo — {e['nome']}"), author="Sindnorte PE", subject="Resumo da empresa")
+                            title=limpar(f"Resumo — {e['nome']}"), author="Tavares de Melo Advogados Associados", subject="Resumo da empresa")
     el: list = base._cabecalho("Resumo da empresa", agora, usuario, st, sindicato)
     s = fin["situacao_financeira"]
     el.append(Paragraph(f"<b>{esc(e['nome'])}</b>" + (f" — {esc(e['nome_fantasia'])}" if e.get("nome_fantasia") else ""), st["h2"]))
