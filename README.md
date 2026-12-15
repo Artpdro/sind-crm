@@ -1,14 +1,33 @@
-# Sindnorte — Gestão de Empresas (versão local, Fases 1 a 4)
+# Sindnorte PE — Gestão de Empresas e Cobranças
 
-Estado: **Fases 1 e 2**
-- Fase 1: login com usuário e senha, perfis (Administrador / Usuário Comum), auditoria, banco **SQLite local** (`backend/data/sindnorte.db`, sem servidor de banco).
-- Fase 2: empresas (cadastrar, editar, excluir, listar com busca/filtros/paginação), **consulta por CNPJ**, perfil completo, **histórico de interações**,
-  situações/portes/tipos administráveis, **grupos de empresas** e **campos personalizados**.
-- Fase 3: **importação do Excel (.xlsx e .xls)** com validação, prévia, confirmação, modos (cadastrar novos / atualizar existentes / ambos) e empresas marcadas para revisão.
-- Fase 4: **geocodificação automática** (toda empresa nova ou com endereço alterado é mapeada sozinha) e **Mapa de Empresas** (pesquisa por rua/bairro/número/cidade, pares/ímpares, filtros, lista, agrupamento de marcadores).
-- Próximas: PDF e dashboard (Fase 5), revisão final de segurança (Fase 6).
+Sistema web de gestão de empresas (cadastro, consulta por CNPJ, visitas e observações com foto, mapa, importação de planilhas, relatórios em PDF/Excel) com **cobranças pelo Asaas** e **Relatório de Débitos** por empresa. Atende **vários sindicatos** no mesmo servidor, cada um totalmente isolado dos demais.
 
-**Uso no dia a dia (Windows, sem VS Code): dê dois cliques em `INICIAR.bat`** (veja abaixo). Em desenvolvimento, acesse por `http://localhost:5173`. Perfis: **Usuário Comum** consulta, exporta e registra visitas/observações com foto ou arquivo opcional; **Administrador** (de um sindicato) também cadastra, edita e gerencia usuários; **Superadmin** gerencia todos os sindicatos.
+- **Backend:** Python 3.12+ (FastAPI) com banco **SQLite** (um arquivo, sem servidor de banco).
+- **Frontend:** React + Vite. As telas já vão compiladas em `frontend/dist` e são servidas pelo próprio backend (Node só é preciso para alterar as telas).
+- **Perfis:** **Usuário Comum** consulta, exporta e registra visitas/observações (com foto ou arquivo opcional); **Administrador** (de um sindicato) também cadastra, edita e gerencia usuários; **Superadmin** gerencia os sindicatos e as contas do Asaas.
+
+## Instalação do zero (Linux, Mac ou Windows com terminal)
+
+Precisa de **Python 3.12 ou mais novo** e de internet na instalação. Nada de dados, senhas ou chaves vem no repositório: o banco é **criado vazio** pelo próprio sistema.
+
+```bash
+git clone https://github.com/Artpdro/sind-crm.git && cd sind-crm/backend
+python -m venv .venv
+# Linux/Mac: source .venv/bin/activate        Windows: .venv\Scripts\activate
+pip install -r requirements.txt               # para rodar os testes: requirements-dev.txt
+cp .env.example .env                          # Windows: copy .env.example .env
+```
+1. **Configuração (`backend/.env`)**: o `.env.example` já roda em desenvolvimento. Preencha `APP_SECRET_KEY` com `openssl rand -hex 32` (32+ caracteres; **obrigatório em produção**, é ele que cifra as chaves do Asaas) e, se quiser o mapa, `GEOCODER_EMAIL` com um e-mail seu. Para produção use `backend/.env.production.example` (HTTPS e `COOKIE_SECURE=true`). **O `.env` nunca vai para o Git.**
+2. **Banco de dados:** `python -m scripts.init_db` cria `backend/data/sindnorte.db` com todas as tabelas e cadastros padrão (situações, portes, tipos). A API também faz isso ao iniciar e **nunca apaga dados**; um banco mais antigo é migrado sozinho, com cópia de segurança antes em `backups/`.
+3. **Primeiro usuário:** `python -m scripts.admin create-superadmin SEU_USUARIO --email voce@exemplo.com.br` (a senha é pedida de forma oculta: mínimo 10 caracteres, com letra e número ou símbolo).
+4. **Ligar:** `uvicorn app.main:app --port 8000` e abrir `http://localhost:8000`. Entre com o superadmin → menu **Sindicatos** → crie o sindicato → menu **Usuários** → crie o Administrador e os Usuários Comuns.
+5. **Conferir:** `http://localhost:8000/api/health` deve responder `{"status":"ok"}`.
+
+Para alterar as telas: `cd frontend && npm ci && npm run build` (o `dist` gerado precisa ser enviado junto), ou `npm run dev` e abrir `http://localhost:5173`.
+
+**Fora do repositório de propósito** (veja o `.gitignore`): banco de dados (`backend/data/*`), `.env`, backups, logs, caches, `node_modules`, `.venv` e as bases de endereços do IBGE (CNEFE, `.zip` de cada município: baixe no site do IBGE e importe como descrito em *Mapa e geocodificação*).
+
+**Hospedagem em servidor (VPS):** passo a passo em `docs/IMPLANTACAO-HOSTINGER.md`. No Windows, sem terminal, use o `INICIAR.bat` (seção abaixo).
 
 ## Versão para uso local no Windows (sem VS Code, sem Node)
 
@@ -48,7 +67,7 @@ npm run dev                              # abra http://localhost:5173
 
 ## Testes e verificações
 ```bash
-cd backend && pytest                     # 451 testes; cada um usa um banco SQLite temporário
+cd backend && pytest                     # suíte completa (cada teste usa um banco SQLite temporário; precisa de requirements-dev.txt)
 bandit -q -r app scripts && pip-audit -r requirements.txt
 cd ../frontend && npm audit
 ```
@@ -117,6 +136,14 @@ O Asaas é a **fonte** dos clientes e do financeiro; o banco local guarda uma c�
 
 **Testes:** os testes automáticos usam um Asaas simulado (`backend/tests/asaas_fake.py`); o teste com a chave Sandbox real deve ser feito na sua máquina.
 
+## Relatório de Débitos (aba "Débitos" na área de cada empresa)
+- Mostra todas as cobranças da empresa: **descrição, valor, vencimento, data do pagamento (quando pago) e situação** (*Pago*, *Em aberto* ou *Vencido*), ordenadas pelo vencimento (mais antigas ou mais novas primeiro).
+- **Resumo:** total de débitos (tudo o que foi cobrado), total pago, **saldo pendente** (em aberto + vencido) e quantidade de vencidos. Os totais acompanham os filtros.
+- **Filtros:** por situação e por período de vencimento (de/até). **Exportar PDF** e **Exportar Excel** levam exatamente o que está na tela, com os mesmos filtros.
+- **Regra de "vencido":** cobrança vencida no Asaas, ou ainda não paga com vencimento anterior a hoje (horário de Recife). Pagamento atrasado continua *Pago*. Cobranças **canceladas** e **estornadas** ficam fora dos valores (as estornadas são só contadas num aviso).
+- **Fonte dos dados:** as cobranças já sincronizadas do Asaas (`asaas_cobrancas`); o relatório só lê, não cria tabela nem lançamento, então não há duplicidade. Cada parcela é uma cobrança própria. Empresa sem cobranças mostra a mensagem "ainda não tem cobranças registradas".
+- **Quem usa:** qualquer perfil vê e exporta (o Usuário Comum também). Cada sindicato só enxerga as próprias empresas; exportações são registradas na auditoria e limitadas por hora.
+
 ## Segurança e operação (Fase 6)
 Leia **`docs/SEGURANCA.md`**: modelo de ameaças, mapa de controles com os testes que os provam, riscos que continuam, roteiro de DAST e checklist de produção. Backup: `python -m scripts.backup --manter 14` (funciona com o sistema ligado; restaurar = parar o servidor e copiar o arquivo por cima de `data/sindnorte.db`).
 
@@ -144,7 +171,7 @@ Com a API parada, copie `backend/data/sindnorte.db` (e, se existirem, os arquivo
 - `docs/IMPLANTACAO-HOSTINGER.md`: instalação no VPS (Nginx, HTTPS, serviço, backup diário).
 - `docs/BACKUP-E-RESTAURACAO.md`, `docs/DEPENDENCIAS.md`, `docs/PROMPTS-USUARIOS.md` (criar Usuário Comum e Administrador), `docs/RELATORIO-TESTES.md`, `docs/SEGURANCA.md` (perfis e permissões).
 - Modelo de variáveis: `backend/.env.production.example`.
-- **Ainda sem tela:** gerenciar campos personalizados e usuários (existem na API: `/api/campos`, `/api/users`; documentação interativa em http://localhost:8000/api/docs com a API rodando).
+- **Ainda sem tela:** gerenciar campos personalizados (existe na API: `/api/campos`; documentação interativa em http://localhost:8000/api/docs com a API rodando). Usuários e sindicatos têm tela própria.
 - **A qualidade real da geocodificação ainda não foi medida** (o ambiente de desenvolvimento não alcança o OpenStreetMap; os testes usam um serviço simulado). Rode a amostra com `--dry-run` e confira.
 - Empresa **excluída** que reaparece na planilha pelo mesmo CNPJ é rejeitada (ainda não há tela para restaurar).
 - Reset de senha por e-mail exige SMTP; sem ele, use `python -m scripts.admin reset-password USUARIO`.

@@ -17,7 +17,7 @@ from reportlab.lib.utils import ImageReader
 from reportlab.platypus import Image as RLImage
 from reportlab.platypus import KeepTogether, Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle
 
-PRINCIPAL, DOURADO = colors.HexColor("#22211f"), colors.HexColor("#b89558")  # grafite e dourado da logomarca Tavares de Melo
+PRINCIPAL, DOURADO = colors.HexColor("#215d98"), colors.HexColor("#c29549")  # azul e dourado da logomarca Sindnorte PE
 LOGO = Path(__file__).with_name("logo.png")
 APROX = ("interpolado", "rua", "cep", "bairro")
 TIPOS = {"ligacao": "Ligação", "whatsapp": "WhatsApp", "email": "E-mail", "visita": "Visita", "reuniao": "Reunião", "atendimento": "Atendimento", "outro": "Outro"}
@@ -114,7 +114,7 @@ def mapa(empresas: list[dict], largura: float = LARGURA, altura: float = 290, ba
     if base is not None:
         altura = largura * base.h / base.w
     d = Drawing(largura, altura)
-    d.add(Rect(0, 0, largura, altura, fillColor=colors.HexColor("#f4f1ea"), strokeColor=colors.HexColor("#c9bda6"), strokeWidth=0.8))
+    d.add(Rect(0, 0, largura, altura, fillColor=colors.HexColor("#f4f1ea"), strokeColor=colors.HexColor("#b5c6d8"), strokeWidth=0.8))
     pts = [e for e in empresas if e.get("latitude") is not None]
     if base is not None and pts:
         return _mapa_ruas(d, empresas, pts, largura, altura, base)
@@ -143,8 +143,8 @@ def mapa(empresas: list[dict], largura: float = LARGURA, altura: float = 290, ba
         d.add(Line(gx, my + 14, gx, my + 14 + area_h, strokeColor=colors.HexColor("#e3dccd"), strokeWidth=0.4))
         lat_i = cy + (gy - oy) / esc_
         lon_i = cx + (gx - ox) / (kx * esc_)
-        d.add(String(mx - 2, gy - 2, f"{lat_i:.4f}", textAnchor="end", fontName="Helvetica", fontSize=5, fillColor=colors.HexColor("#6a645a")))
-        d.add(String(gx, my + 14 - 8, f"{lon_i:.4f}", textAnchor="middle", fontName="Helvetica", fontSize=5, fillColor=colors.HexColor("#6a645a")))
+        d.add(String(mx - 2, gy - 2, f"{lat_i:.4f}", textAnchor="end", fontName="Helvetica", fontSize=5, fillColor=colors.HexColor("#566879")))
+        d.add(String(gx, my + 14 - 8, f"{lon_i:.4f}", textAnchor="middle", fontName="Helvetica", fontSize=5, fillColor=colors.HexColor("#566879")))
     rotular = len(pts) <= 60
     for n, e in enumerate(empresas, 1):
         if e.get("latitude") is None:
@@ -164,7 +164,7 @@ def mapa(empresas: list[dict], largura: float = LARGURA, altura: float = 290, ba
     d.add(Line(ex + barra, ey, ex + barra, ey + 6, strokeColor=PRINCIPAL, strokeWidth=1.2))
     d.add(String(ex + barra / 2, ey + 8, f"{barra_m} m" if barra_m < 1000 else f"{barra_m / 1000:g} km", textAnchor="middle", fontName="Helvetica", fontSize=6.5, fillColor=PRINCIPAL))
     d.add(String(mx, altura - 12, "N ↑".replace("↑", "^"), fontName="Helvetica-Bold", fontSize=8, fillColor=PRINCIPAL))
-    d.add(String(largura - mx, altura - 12, "Mapa esquemático (posição relativa; sem imagem de ruas)", textAnchor="end", fontName="Helvetica-Oblique", fontSize=6.5, fillColor=colors.HexColor("#6a645a")))
+    d.add(String(largura - mx, altura - 12, "Mapa esquemático (posição relativa; sem imagem de ruas)", textAnchor="end", fontName="Helvetica-Oblique", fontSize=6.5, fillColor=colors.HexColor("#566879")))
     return d
 
 
@@ -172,7 +172,7 @@ def _mapa_ruas(d: Drawing, empresas: list[dict], pts: list[dict], largura: float
     """Mapa com as ruas (imagem do OpenStreetMap) e os pontos das empresas por cima."""
     f = largura / base.w  # pt por pixel da imagem
     d.add(Image(0, 0, largura, altura, PILImage.open(io.BytesIO(base.jpeg)).convert("RGB")))
-    d.add(Rect(0, 0, largura, altura, fillColor=None, strokeColor=colors.HexColor("#c9bda6"), strokeWidth=0.8))
+    d.add(Rect(0, 0, largura, altura, fillColor=None, strokeColor=colors.HexColor("#b5c6d8"), strokeWidth=0.8))
     rotular = len(pts) <= 60
     for n, e in enumerate(empresas, 1):
         if e.get("latitude") is None:
@@ -247,7 +247,7 @@ def gerar(*, titulo: str, criterios: list[tuple[str, str]], resumo: dict, empres
         canvas.saveState()
         canvas.setFont("Helvetica", 7)
         canvas.setFillColor(colors.HexColor("#555555"))
-        canvas.drawString(15 * mm, 9 * mm, limpar(f"Tavares de Melo Advogados Associados{_sind(sindicato)} · gerado em {agora} por {usuario}"))
+        canvas.drawString(15 * mm, 9 * mm, limpar(f"Sindnorte PE{_sind(sindicato)} · gerado em {agora} por {usuario}"))
         canvas.drawRightString(A4[0] - 15 * mm, 9 * mm, f"Página {doc.page}")
         canvas.setStrokeColor(DOURADO)
         canvas.setLineWidth(1.2)
@@ -255,13 +255,13 @@ def gerar(*, titulo: str, criterios: list[tuple[str, str]], resumo: dict, empres
         canvas.restoreState()
 
     doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=15 * mm, rightMargin=15 * mm, topMargin=17 * mm, bottomMargin=15 * mm,
-                            title=limpar(titulo), author="Tavares de Melo Advogados Associados", subject="Relatório de empresas")
+                            title=limpar(titulo), author="Sindnorte PE", subject="Relatório de empresas")
     el: list = _cabecalho(titulo, agora, usuario, st, sindicato)
     crit = [[Paragraph("<b>Critérios da busca</b>", st["n"]), ""]] + [[Paragraph(esc(k), st["s"]), Paragraph(esc(v), st["s"])] for k, v in criterios]
     if not criterios:
         crit.append([Paragraph("Todas as empresas", st["s"]), Paragraph("Nenhum filtro aplicado.", st["s"])])
     t = Table(crit, colWidths=[38 * mm, LARGURA - 38 * mm])
-    t.setStyle(TableStyle([("SPAN", (0, 0), (1, 0)), ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#efe8da")), ("GRID", (0, 0), (-1, -1), 0.3, colors.HexColor("#ddd4c2")),
+    t.setStyle(TableStyle([("SPAN", (0, 0), (1, 0)), ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#e4edf6")), ("GRID", (0, 0), (-1, -1), 0.3, colors.HexColor("#cbd8e5")),
                            ("VALIGN", (0, 0), (-1, -1), "TOP"), ("TOPPADDING", (0, 0), (-1, -1), 2), ("BOTTOMPADDING", (0, 0), (-1, -1), 2)]))
     el += [t, Spacer(1, 6)]
     el.append(Paragraph(f"<b>{resumo['total']}</b> empresa(s) encontrada(s) · <b>{resumo['com_localizacao']}</b> com localização no mapa · <b>{resumo['sem_localizacao']}</b> sem localização"
@@ -277,8 +277,8 @@ def gerar(*, titulo: str, criterios: list[tuple[str, str]], resumo: dict, empres
     cab = [Paragraph(x, st["cab"]) for x in ("Nº", "Empresa / contato", "Endereço", "Classificação", "Última interação")]
     linhas = [cab] + [_bloco_empresa(n, e, st) for n, e in enumerate(empresas, 1)]
     tab = Table(linhas, colWidths=[8 * mm, 50 * mm, 43 * mm, 38 * mm, LARGURA - 139 * mm], repeatRows=1)
-    tab.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, 0), PRINCIPAL), ("VALIGN", (0, 0), (-1, -1), "TOP"), ("GRID", (0, 0), (-1, -1), 0.3, colors.HexColor("#ddd4c2")),
-                             ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f8f5ee")]),
+    tab.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, 0), PRINCIPAL), ("VALIGN", (0, 0), (-1, -1), "TOP"), ("GRID", (0, 0), (-1, -1), 0.3, colors.HexColor("#cbd8e5")),
+                             ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#eff4f9")]),
                              ("TOPPADDING", (0, 0), (-1, -1), 3), ("BOTTOMPADDING", (0, 0), (-1, -1), 3), ("LEFTPADDING", (0, 0), (-1, -1), 3), ("RIGHTPADDING", (0, 0), (-1, -1), 3)]))
     el.append(tab)
     doc.build(el, onFirstPage=rodape, onLaterPages=rodape)
@@ -288,7 +288,7 @@ def gerar(*, titulo: str, criterios: list[tuple[str, str]], resumo: dict, empres
 def _tabela_resumo(titulo: str, linhas: list[tuple[str, int]], st, larg: float) -> Table:
     dados = [[Paragraph(f"<b>{esc(titulo)}</b>", st["cab"]), Paragraph("<b>Qtde</b>", st["cab"])]] + [[Paragraph(esc(k), st["s"]), Paragraph(str(v), st["s"])] for k, v in linhas]
     t = Table(dados, colWidths=[larg - 14 * mm, 14 * mm])
-    t.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, 0), PRINCIPAL), ("GRID", (0, 0), (-1, -1), 0.3, colors.HexColor("#ddd4c2")),
+    t.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, 0), PRINCIPAL), ("GRID", (0, 0), (-1, -1), 0.3, colors.HexColor("#cbd8e5")),
                            ("TOPPADDING", (0, 0), (-1, -1), 2), ("BOTTOMPADDING", (0, 0), (-1, -1), 2), ("VALIGN", (0, 0), (-1, -1), "TOP")]))
     return t
 
@@ -302,7 +302,7 @@ def gerar_atividades(*, titulo: str, criterios: list[tuple[str, str]], resumo: d
         canvas.saveState()
         canvas.setFont("Helvetica", 7)
         canvas.setFillColor(colors.HexColor("#555555"))
-        canvas.drawString(15 * mm, 9 * mm, limpar(f"Tavares de Melo Advogados Associados{_sind(sindicato)} · gerado em {agora} por {usuario}"))
+        canvas.drawString(15 * mm, 9 * mm, limpar(f"Sindnorte PE{_sind(sindicato)} · gerado em {agora} por {usuario}"))
         canvas.drawRightString(A4[0] - 15 * mm, 9 * mm, f"Página {doc.page}")
         canvas.setStrokeColor(DOURADO)
         canvas.setLineWidth(1.2)
@@ -310,11 +310,11 @@ def gerar_atividades(*, titulo: str, criterios: list[tuple[str, str]], resumo: d
         canvas.restoreState()
 
     doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=15 * mm, rightMargin=15 * mm, topMargin=17 * mm, bottomMargin=15 * mm,
-                            title=limpar(titulo), author="Tavares de Melo Advogados Associados", subject="Relatório de atividades")
+                            title=limpar(titulo), author="Sindnorte PE", subject="Relatório de atividades")
     el: list = _cabecalho(titulo, agora, usuario, st, sindicato)
     crit = [[Paragraph("<b>Critérios do relatório</b>", st["n"]), ""]] + [[Paragraph(esc(k), st["s"]), Paragraph(esc(v), st["s"])] for k, v in criterios]
     t = Table(crit, colWidths=[38 * mm, LARGURA - 38 * mm])
-    t.setStyle(TableStyle([("SPAN", (0, 0), (1, 0)), ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#efe8da")), ("GRID", (0, 0), (-1, -1), 0.3, colors.HexColor("#ddd4c2")),
+    t.setStyle(TableStyle([("SPAN", (0, 0), (1, 0)), ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#e4edf6")), ("GRID", (0, 0), (-1, -1), 0.3, colors.HexColor("#cbd8e5")),
                            ("TOPPADDING", (0, 0), (-1, -1), 2), ("BOTTOMPADDING", (0, 0), (-1, -1), 2)]))
     el += [t, Spacer(1, 6),
            Paragraph(f"<b>{resumo['total']}</b> atividade(s) registrada(s) · <b>{resumo['empresas']}</b> empresa(s) atendida(s) · <b>{resumo['usuarios']}</b> responsável(is)", st["n"])]
@@ -344,8 +344,8 @@ def gerar_atividades(*, titulo: str, criterios: list[tuple[str, str]], resumo: d
             linhas.append([Paragraph(esc(data_local(a["data_interacao"])), st["s"]), Paragraph(emp, st["s"]),
                            Paragraph(f"{esc(TIPOS.get(a['tipo'], a['tipo']))}<br/>{esc(a['usuario'])}", st["s"]), Paragraph(desc, st["s"])])
         tab = Table(linhas, colWidths=[25 * mm, 52 * mm, 30 * mm, LARGURA - 107 * mm], repeatRows=1)
-        tab.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, 0), PRINCIPAL), ("VALIGN", (0, 0), (-1, -1), "TOP"), ("GRID", (0, 0), (-1, -1), 0.3, colors.HexColor("#ddd4c2")),
-                                 ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f8f5ee")]),
+        tab.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, 0), PRINCIPAL), ("VALIGN", (0, 0), (-1, -1), "TOP"), ("GRID", (0, 0), (-1, -1), 0.3, colors.HexColor("#cbd8e5")),
+                                 ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#eff4f9")]),
                                  ("TOPPADDING", (0, 0), (-1, -1), 3), ("BOTTOMPADDING", (0, 0), (-1, -1), 3), ("LEFTPADDING", (0, 0), (-1, -1), 3), ("RIGHTPADDING", (0, 0), (-1, -1), 3)]))
         el.append(tab)
         if truncado:
@@ -366,7 +366,7 @@ def _dia(d: str | None) -> str:
 
 def _tabela_dados(linhas: list[tuple[str, str]], st) -> Table:
     t = Table([[Paragraph(esc(k), st["s"]), Paragraph(esc(v) or "—", st["n"])] for k, v in linhas], colWidths=[42 * mm, LARGURA - 42 * mm])
-    t.setStyle(TableStyle([("GRID", (0, 0), (-1, -1), 0.3, colors.HexColor("#ddd4c2")), ("BACKGROUND", (0, 0), (0, -1), colors.HexColor("#f8f5ee")),
+    t.setStyle(TableStyle([("GRID", (0, 0), (-1, -1), 0.3, colors.HexColor("#cbd8e5")), ("BACKGROUND", (0, 0), (0, -1), colors.HexColor("#eff4f9")),
                            ("VALIGN", (0, 0), (-1, -1), "TOP"), ("TOPPADDING", (0, 0), (-1, -1), 3), ("BOTTOMPADDING", (0, 0), (-1, -1), 3)]))
     return t
 
@@ -381,7 +381,7 @@ def gerar_ficha(*, cnpj: str, receita: dict | None, receita_status: str, empresa
         canvas.saveState()
         canvas.setFont("Helvetica", 7)
         canvas.setFillColor(colors.HexColor("#555555"))
-        canvas.drawString(15 * mm, 9 * mm, limpar(f"Tavares de Melo Advogados Associados{_sind(sindicato)} · gerado em {agora} por {usuario}"))
+        canvas.drawString(15 * mm, 9 * mm, limpar(f"Sindnorte PE{_sind(sindicato)} · gerado em {agora} por {usuario}"))
         canvas.drawRightString(A4[0] - 15 * mm, 9 * mm, f"Página {doc.page}")
         canvas.setStrokeColor(DOURADO)
         canvas.setLineWidth(1.2)
@@ -390,7 +390,7 @@ def gerar_ficha(*, cnpj: str, receita: dict | None, receita_status: str, empresa
 
     titulo = f"Consulta de empresa — CNPJ {cnpj_fmt(cnpj)}"
     doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=15 * mm, rightMargin=15 * mm, topMargin=17 * mm, bottomMargin=15 * mm,
-                            title=limpar(titulo), author="Tavares de Melo Advogados Associados", subject="Consulta de empresa")
+                            title=limpar(titulo), author="Sindnorte PE", subject="Consulta de empresa")
     el: list = _cabecalho(titulo, agora, usuario, st, sindicato)
 
     el.append(Paragraph("Situação na Receita Federal", st["h2"]))
@@ -456,8 +456,8 @@ def gerar_ficha(*, cnpj: str, receita: dict | None, receita_status: str, empresa
                                  Paragraph(f"{esc(TIPOS.get(i['tipo'], i['tipo']))}<br/>{esc(i['usuario'])}", st["s"]),
                                  Paragraph(esc(i["descricao"][:600] + ("…" if len(i["descricao"]) > 600 else "")), st["s"])] for i in interacoes]
             tab = Table(linhas_i, colWidths=[28 * mm, 32 * mm, LARGURA - 60 * mm], repeatRows=1)
-            tab.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, 0), PRINCIPAL), ("VALIGN", (0, 0), (-1, -1), "TOP"), ("GRID", (0, 0), (-1, -1), 0.3, colors.HexColor("#ddd4c2")),
-                                     ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f8f5ee")]),
+            tab.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, 0), PRINCIPAL), ("VALIGN", (0, 0), (-1, -1), "TOP"), ("GRID", (0, 0), (-1, -1), 0.3, colors.HexColor("#cbd8e5")),
+                                     ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#eff4f9")]),
                                      ("TOPPADDING", (0, 0), (-1, -1), 3), ("BOTTOMPADDING", (0, 0), (-1, -1), 3)]))
             el.append(tab)
     doc.build(el, onFirstPage=rodape, onLaterPages=rodape)

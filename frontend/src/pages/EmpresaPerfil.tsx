@@ -3,6 +3,7 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { api, apiUpload, ApiError, baixar } from "../api";
 import { ehAdmin, podeEscrever, useAuth } from "../auth";
 import Financeiro from "../components/Financeiro";
+import RelatorioDebitos from "../components/RelatorioDebitos";
 import ReceitaBadge, { portePorExtenso } from "../components/ReceitaBadge";
 import { GEO_STATUS, PRECISAO, TIPOS_INTERACAO, fmtCnpj, fmtData, type Anexo, type Empresa, type Interacao, type Opcao } from "../types";
 
@@ -10,7 +11,7 @@ const V = ({ v }: { v: string | number | null | undefined }) => <>{v === null ||
 
 export default function EmpresaPerfil() {
   const { id } = useParams(); const nav = useNavigate(); const { user } = useAuth();
-  const [sp, setSp] = useSearchParams(); const aba = sp.get("aba") === "financeiro" ? "financeiro" : "cadastro";
+  const [sp, setSp] = useSearchParams(); const aba = sp.get("aba") === "financeiro" ? "financeiro" : sp.get("aba") === "debitos" ? "debitos" : "cadastro";
   const [e, setE] = useState<Empresa | null>(null); const [hist, setHist] = useState<Interacao[]>([]); const [err, setErr] = useState("");
   const [sits, setSits] = useState<Opcao[]>([]);
   const [tipo, setTipo] = useState("visita"); const [desc, setDesc] = useState(""); const [obs, setObs] = useState(""); const [sit, setSit] = useState("");
@@ -110,8 +111,9 @@ export default function EmpresaPerfil() {
         <button role="tab" aria-selected={aba === "cadastro"} className={aba === "cadastro" ? "ativa" : ""} onClick={() => setSp({}, { replace: true })}>Cadastro</button>
         <button role="tab" aria-selected={aba === "financeiro"} className={aba === "financeiro" ? "ativa" : ""} onClick={() => setSp({ aba: "financeiro" }, { replace: true })}>
           Financeiro{e.asaas_vinculada ? <span className="badge" style={{ background: "#2f6b3f", marginLeft: 6 }}>{admin ? "Asaas" : "ativo"}</span> : null}</button>
+        <button role="tab" aria-selected={aba === "debitos"} className={aba === "debitos" ? "ativa" : ""} onClick={() => setSp({ aba: "debitos" }, { replace: true })}>Débitos</button>
       </div>
-      {aba === "financeiro" ? <Financeiro empresaId={e.id} escreve={escreve} admin={admin} temCnpj={!!e.cnpj} /> : (<>
+      {aba === "debitos" ? <RelatorioDebitos empresaId={e.id} /> : aba === "financeiro" ? <Financeiro empresaId={e.id} escreve={escreve} admin={admin} temCnpj={!!e.cnpj} /> : (<>
       {e.precisa_revisao && (
         <div className="card aviso-box" role="status"><h2>Precisa de revisão</h2>
           <ul>{e.motivos_revisao.map((m, i) => <li key={i}>{m}</li>)}</ul>

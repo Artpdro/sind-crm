@@ -12,7 +12,7 @@ Instaladas por `deploy/hostinger/instalar-servidor.sh`: `python3` (3.12+), `pyth
 | pydantic-settings, email-validator | configuração (`.env`) e validação |
 | argon2-cffi | hash de senhas (Argon2id) |
 | openpyxl, xlrd, defusedxml | importar planilhas .xlsx/.xls e **exportar Excel** (defusedxml protege contra XML malicioso) |
-| reportlab | PDFs (relatórios, lista de empresas, resumo da empresa) |
+| reportlab, pillow | PDFs (relatórios, lista de empresas, resumo da empresa, **Relatório de Débitos**); o Pillow trata as imagens (logo e mapa) |
 | python-multipart | upload de anexos e planilhas |
 
 `backend/requirements-dev.txt` (só para desenvolver/testar, **não instalar no servidor**): pytest, httpx, pypdf, xlwt, bandit, pip-audit.

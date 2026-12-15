@@ -7,7 +7,7 @@ Use cada prompt, **sem alterar**, com um assistente (por exemplo o Claude) que e
 ## Prompt 1 — Criar **Usuário Comum** (consulta, exporta e registra visitas)
 
 ```
-Preciso criar uma conta de USUÁRIO COMUM no sistema da Tavares de Melo Advogados Associados.
+Preciso criar uma conta de USUÁRIO COMUM no sistema do Sindnorte PE.
 
 PERFIL: "Usuário Comum" (valor interno: comum). Acesso a consulta, exportação/relatórios e REGISTRO de visitas e observações (com foto ou arquivo opcional) nas empresas do sindicato. NÃO pode cadastrar/editar/excluir empresas, mudar situação, mexer em grupos, boletos ou usuários.
 PODE: ver o dashboard e indicadores; consultar/pesquisar empresas e seus dados cadastrais; ver informações financeiras, boletos e status; usar filtros e pesquisas (inclusive Em débito / Em dia / Boletos a vencer); exportar a lista de empresas em Excel ou PDF; exportar o resumo individual da empresa em PDF; consultar relatórios.
@@ -30,7 +30,7 @@ VERIFICAÇÃO ao final: liste os usuários (python -m scripts.admin list-users) 
 ## Prompt 2 — Criar **Administrador** (acesso total)
 
 ```
-Preciso criar uma conta de ADMINISTRADOR no sistema da Tavares de Melo Advogados Associados.
+Preciso criar uma conta de ADMINISTRADOR no sistema do Sindnorte PE.
 
 PERFIL: "Administrador" (valor interno: admin). Acesso TOTAL, sem restrições.
 PODE TUDO: ver, cadastrar, editar e excluir empresas; gerenciar dados cadastrais e grupos; consultar e gerenciar informações financeiras; usar a integração com o Asaas (sincronizar, enviar clientes, emitir, editar, cancelar e restaurar boletos, webhook); consultar históricos, auditoria e relatórios; exportar em PDF e Excel; importar planilhas; gerenciar usuários (criar, editar, bloquear, redefinir senha, excluir, definir o perfil de cada um); alterar configurações e cadastros auxiliares.

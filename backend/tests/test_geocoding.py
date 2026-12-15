@@ -68,13 +68,13 @@ def nom(body=b"[]", **kw):
 
 # ───────── Cliente: SSRF, política de uso, falhas ─────────
 def test_endereco_malicioso_nunca_vira_host_nem_caminho():
-    g = nom(email="contato@sindnorte.org")
+    g = nom(email="contato@exemplo.com.br")
     for lixo in ["@evil.com/../x?y=1#", "http://169.254.169.254/latest", "a\r\nHost: evil.com", "x&format=xml&email=a@b", "../../etc/passwd"]:
         u = urllib.parse.urlsplit(g.montar_url({"street": lixo, "city": lixo}))
         assert u.scheme == "https" and u.netloc == "nominatim.example.org" and u.path == "/search"
         assert "\r" not in u.geturl() and "\n" not in u.geturl() and " " not in u.geturl()
         q = urllib.parse.parse_qs(u.query)
-        assert q["format"] == ["jsonv2"] and q["street"] == [lixo] and q["email"] == ["contato@sindnorte.org"]  # nada de parâmetro injetado
+        assert q["format"] == ["jsonv2"] and q["street"] == [lixo] and q["email"] == ["contato@exemplo.com.br"]  # nada de parâmetro injetado
 
 
 @pytest.mark.parametrize("url", ["http://127.0.0.1/", "https://127.0.0.1/", "https://localhost/", "https://[::1]/", "https://169.254.169.254/",
@@ -128,9 +128,9 @@ def test_uma_consulta_por_segundo(dns_publico):
 
 def test_user_agent_identifica_o_sistema_e_o_contato(dns_publico):
     vistos = []
-    g = Nominatim("https://nominatim.example.org", email="contato@sindnorte.org", abrir=lambda req, timeout: (vistos.append(req), Corpo(b"[]"))[1])
+    g = Nominatim("https://nominatim.example.org", email="contato@exemplo.com.br", abrir=lambda req, timeout: (vistos.append(req), Corpo(b"[]"))[1])
     g.buscar({"street": "x"})
-    assert "TavaresDeMeloEmpresas" in vistos[0].get_header("User-agent") and "contato@sindnorte.org" in vistos[0].get_header("User-agent")
+    assert "SindnorteEmpresas" in vistos[0].get_header("User-agent") and "contato@exemplo.com.br" in vistos[0].get_header("User-agent")
 
 
 @pytest.mark.parametrize("erro", [urllib.error.HTTPError("u", 429, "x", {}, None), urllib.error.HTTPError("u", 503, "x", {}, None),
