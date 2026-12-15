@@ -1,7 +1,7 @@
 @echo off
 setlocal EnableExtensions
 cd /d "%~dp0backend"
-title Sistema Tavares de Melo
+title Sistema Sindnorte PE
 
 rem ---- 1) Python 3.12 ou mais novo ----
 set "PY="

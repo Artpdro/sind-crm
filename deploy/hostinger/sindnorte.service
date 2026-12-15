@@ -1,6 +1,6 @@
 # /etc/systemd/system/sindnorte.service
 [Unit]
-Description=Sistema Tavares de Melo (FastAPI/uvicorn)
+Description=Sistema Sindnorte PE (FastAPI/uvicorn)
 After=network-online.target
 Wants=network-online.target
 
