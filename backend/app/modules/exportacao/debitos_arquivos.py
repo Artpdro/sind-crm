@@ -12,14 +12,14 @@ from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
 
 from app.modules.exportacao.rotulos import FORMA_PT, brl, data_br
 from app.modules.exportacao.pdf_resumo import _tabela
-from app.modules.exportacao.xlsx import DOURADO, AZUL, GELO, _fmt_cnpj, _txt
+from app.modules.exportacao.xlsx import DOURADO, GRAFITE, MARFIM, _fmt_cnpj, _txt
 from app.modules.relatorios import pdf as base
 from app.modules.relatorios.pdf import DOURADO as PDF_DOURADO, esc, limpar
 
 COR = {"paga": "#2f6b3f", "vencida": "#a33b2d", "em_aberto": "#84662f"}
 COR_XLSX = {"paga": "DDEBDD", "vencida": "F3D9D4", "em_aberto": "F4EAD2"}
 ROT_SIT = {None: "Todas", "paga": "Pago", "em_aberto": "Em aberto", "vencida": "Vencido"}
-BORDA = Side(style="thin", color="CBD8E5")
+BORDA = Side(style="thin", color="DDD4C2")
 
 
 def _periodo(f: dict) -> str:
@@ -49,14 +49,14 @@ def gerar_pdf(*, empresa: dict, rel: dict, usuario: str, agora: str, sindicato: 
     def rodape(canvas, doc):
         canvas.saveState()
         canvas.setFont("Helvetica", 7); canvas.setFillColor(colors.HexColor("#555555"))
-        canvas.drawString(15 * mm, 9 * mm, limpar(f"Sindnorte PE{base._sind(sindicato)} · Relatório de Débitos · emitido em {agora} por {usuario}"))
+        canvas.drawString(15 * mm, 9 * mm, limpar(f"Tavares de Melo Advogados Associados{base._sind(sindicato)} · Relatório de Débitos · emitido em {agora} por {usuario}"))
         canvas.drawRightString(A4[0] - 15 * mm, 9 * mm, f"Página {doc.page}")
         canvas.setStrokeColor(PDF_DOURADO); canvas.setLineWidth(1.2)
         canvas.line(15 * mm, A4[1] - 12 * mm, A4[0] - 15 * mm, A4[1] - 12 * mm)
         canvas.restoreState()
 
     doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=15 * mm, rightMargin=15 * mm, topMargin=17 * mm, bottomMargin=15 * mm,
-                            title=limpar(f"Relatório de Débitos — {empresa['nome']}"), author="Sindnorte PE", subject="Relatório de Débitos")
+                            title=limpar(f"Relatório de Débitos — {empresa['nome']}"), author="Tavares de Melo Advogados Associados", subject="Relatório de Débitos")
     larg = A4[0] - 30 * mm
     el: list = base._cabecalho("Relatório de Débitos", agora, usuario, st, sindicato)
     cnpj = _fmt_cnpj(empresa.get("cnpj"))
@@ -95,13 +95,13 @@ def gerar_xlsx(*, empresa: dict, rel: dict, usuario: str, agora: str, sindicato:
     ws = wb.active
     ws.title = "Débitos"
     ws.sheet_properties.tabColor = DOURADO
-    _txt(ws, 1, 1, "Sindnorte PE").font = Font(bold=True, size=14, color=AZUL)
+    _txt(ws, 1, 1, "Tavares de Melo Advogados Associados").font = Font(bold=True, size=14, color=GRAFITE)
     _txt(ws, 2, 1, f"Relatório de Débitos — {empresa['nome']} — gerado em {agora} por {usuario}").font = Font(italic=True, color="555555")
     linha0 = 4
     cols = [("Descrição", 46), ("Valor (R$)", 16), ("Vencimento", 14), ("Data do pagamento", 18), ("Situação", 14), ("Forma", 12), ("Parcela", 9)]
     for n, (t, w) in enumerate(cols, 1):
         c = _txt(ws, linha0, n, t)
-        c.font, c.fill, c.alignment = Font(bold=True, color="FFFFFF"), PatternFill("solid", fgColor=AZUL), Alignment(horizontal="center", vertical="center")
+        c.font, c.fill, c.alignment = Font(bold=True, color="FFFFFF"), PatternFill("solid", fgColor=GRAFITE), Alignment(horizontal="center", vertical="center")
         ws.column_dimensions[get_column_letter(n)].width = w
     from datetime import date
     for r, i in enumerate(rel["itens"], linha0 + 1):

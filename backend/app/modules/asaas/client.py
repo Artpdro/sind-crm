@@ -20,7 +20,7 @@ from typing import Any, Callable, Iterator
 from app.config import get_settings
 
 BASES = {"sandbox": "https://api-sandbox.asaas.com/v3", "producao": "https://api.asaas.com/v3"}
-UA = "SindnorteEmpresas/1.0 (integracao Asaas; uso interno do Sindnorte PE)"
+UA = "TavaresDeMeloEmpresas/1.0 (integracao Asaas; uso interno de Tavares de Melo Advogados)"
 MAX_RESPOSTA = 20 * 1024 * 1024  # carnê em PDF pode ser grande
 PAGINA = 100  # máximo permitido pela API
 ID_OK = re.compile(r"^[A-Za-z0-9_\-]{3,64}$")

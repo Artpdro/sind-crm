@@ -21,7 +21,7 @@ export default function Login() {
   }
   return (
     <section className="card auth-card">
-      <img className="auth-logo" src={logo} alt="Sindnorte PE — Sindicato Empresarial do Sistema Comércio" />
+      <img className="auth-logo" src={logo} alt="Tavares de Melo Advogados Associados" />
       <h1>Entrar</h1>
       <form onSubmit={submit} noValidate>
         <label>Usuário
