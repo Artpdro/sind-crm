@@ -34,8 +34,25 @@ class Settings(BaseSettings):
     tiles_cache_dias: int = 14
     max_pdf_empresas: int = 1500  # PDF das empresas da busca
     max_pdf_atividades: int = 3000  # PDF do relatório de atividades
+    receita_consulta: bool = True  # aba Consultar: situação cadastral do CNPJ na Receita Federal (precisa de internet)
+    receita_provedores: str = "brasilapi,receitaws,cnpjws"  # ordem de tentativa (espelhos dos dados abertos da Receita)
+    receita_cache_segundos: float = 600.0  # mesma consulta em até 10 min não chama o serviço de novo
+    receita_auto: bool = True  # empresa cadastrada/importada tem situação e porte verificados sozinhos, em segundo plano
+    receita_intervalo: float = 1.5  # segundos entre consultas da verificação automática (serviços gratuitos limitam o uso)
     max_upload_bytes: int = 5 * 1024 * 1024  # planilha .xlsx (a real tem menos de 1 MB)
+    max_anexo_bytes: int = 15 * 1024 * 1024  # foto/arquivo anexado a uma interação (foto de celular tem 2–8 MB)
+    # Integração Asaas (API v3). A chave fica SÓ aqui (servidor): nunca vai para a tela nem para o banco.
+    asaas_api_key: str = ""
+    asaas_ambiente: str = "sandbox"  # sandbox (testes, padrão) | producao
+    asaas_webhook_token: str = ""  # 32–255 caracteres; o Asaas envia no cabeçalho asaas-access-token
+    asaas_webhook_email: str = ""  # contato exigido ao registrar o webhook
+    asaas_sync_auto_minutos: int = 30  # conferência automática (clientes + cobranças) pela API; 0 desliga
+    asaas_timeout: float = 20.0
+    # Chave mestra que cifra, no banco, as chaves do Asaas de cada sindicato. Fica SÓ no .env (nunca no banco nem no git).
+    # Obrigatória em produção. Guarde uma cópia à parte dos backups: sem ela as chaves do Asaas precisam ser digitadas de novo.
+    app_secret_key: str = ""
     frontend_base_url: str = "http://localhost:5173"
+    frontend_dist: str = ""  # vazio = ../frontend/dist (telas compiladas servidas pelo próprio servidor na versão local)
     smtp_host: str = ""
     smtp_port: int = 587
     smtp_user: str = ""
@@ -50,12 +67,20 @@ class Settings(BaseSettings):
             return {k: v for k, v in dados.items() if not (isinstance(v, str) and v.strip().startswith("#"))}
         return dados
 
+    @field_validator("asaas_ambiente")
+    @classmethod
+    def _ambiente_asaas(cls, v: str) -> str:
+        v = v.strip().lower()
+        if v not in ("sandbox", "producao"):
+            raise ValueError("ASAAS_AMBIENTE deve ser sandbox ou producao.")
+        return v
+
     @field_validator("geocoder_email")
     @classmethod
     def _email_do_geocodificador(cls, v: str) -> str:
         v = v.strip()
         if v and not re.fullmatch(r"[^@\s#]+@[^@\s#]+\.[^@\s#]+", v):
-            raise ValueError("GEOCODER_EMAIL deve ser um e-mail válido (ex.: ti@sindnorte.org.br) ou ficar vazio.")
+            raise ValueError("GEOCODER_EMAIL deve ser um e-mail válido (ex.: contato@seuescritorio.com.br) ou ficar vazio.")
         return v
 
     @property
@@ -73,6 +98,8 @@ class Settings(BaseSettings):
                 raise ValueError("COOKIE_SECURE deve ser true em produção")
             if "*" in self.origins:
                 raise ValueError("ALLOWED_ORIGINS não pode conter '*'")
+            if len(self.app_secret_key.strip()) < 32:
+                raise ValueError("APP_SECRET_KEY (32+ caracteres) é obrigatória em produção: ela cifra as chaves do Asaas")
         return self
 
 

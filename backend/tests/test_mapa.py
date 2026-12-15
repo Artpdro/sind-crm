@@ -12,7 +12,7 @@ from tests.conftest import ORIGIN, PASSWORD
 def E(db, nome="E", numero="100", lat=-7.94, lon=-34.87, **kw):
     cols = {"nome": nome, "rua": "Rua Marcondes", "numero": numero, "numero_base": numero_base(numero), "bairro": "Centro",
             "cidade": "Paulista", "estado": "PE", "latitude": lat, "longitude": lon,
-            "geocode_status": "localizado" if lat is not None else "pendente", **kw}
+            "geocode_status": "localizado" if lat is not None else "pendente", "sindicato_id": 1, **kw}
     return db.execute(text(f"INSERT INTO empresas ({', '.join(cols)}) VALUES ({', '.join(':' + k for k in cols)}) RETURNING id"), cols).scalar_one()  # noqa: S608
 
 
@@ -28,7 +28,7 @@ def ids(r):
 
 @pytest.fixture
 def cli(login):
-    return login("ana", "operador")[0]
+    return login("ana", "admin")[0]
 
 
 # ───────── exemplos do pedido ─────────
@@ -130,7 +130,7 @@ def test_coringas_like_sao_texto(cli, owner_engine):
 
 # ───────── filtros combinados e coerência com a lista ─────────
 def _cats(db, nome):
-    return db.execute(text("INSERT INTO categorias (nome) VALUES (:n) RETURNING id"), {"n": nome}).scalar_one()
+    return db.execute(text("INSERT INTO categorias (sindicato_id, nome) VALUES (1, :n) RETURNING id"), {"n": nome}).scalar_one()
 
 
 def test_filtros_combinados_porte_tipo_situacao_categoria(cli, owner_engine):
@@ -139,16 +139,16 @@ def test_filtros_combinados_porte_tipo_situacao_categoria(cli, owner_engine):
         porte = {r[0]: r[1] for r in db.execute(text("SELECT nome, id FROM portes"))}
         tipo = {r[0]: r[1] for r in db.execute(text("SELECT nome, id FROM tipos_empresa"))}
         cat = _cats(db, "Alimentação")
-        a = E(db, "A", situacao_id=sit["Em acompanhamento"], porte_id=porte["Pequena"], tipo_empresa_id=tipo["Matriz"])
-        b = E(db, "B", situacao_id=sit["Em acompanhamento"], porte_id=porte["Grande"], tipo_empresa_id=tipo["Matriz"])
-        c2 = E(db, "C", situacao_id=sit["Ativa"], porte_id=porte["Pequena"], tipo_empresa_id=tipo["Filial"])
+        a = E(db, "A", situacao_id=sit["Em acompanhamento"], porte_id=porte["EPP"], tipo_empresa_id=tipo["Matriz"])
+        b = E(db, "B", situacao_id=sit["Em acompanhamento"], porte_id=porte["Demais"], tipo_empresa_id=tipo["Matriz"])
+        c2 = E(db, "C", situacao_id=sit["Ativa"], porte_id=porte["EPP"], tipo_empresa_id=tipo["Filial"])
         db.execute(text("INSERT INTO empresa_categorias VALUES (:e, :c)"), {"e": a, "c": cat})
     base = dict(cidade="Paulista", bairro="Centro")
-    assert ids(mapa(cli, **base, porte_id=porte["Pequena"], situacao_id=sit["Em acompanhamento"])) == [a]
+    assert ids(mapa(cli, **base, porte_id=porte["EPP"], situacao_id=sit["Em acompanhamento"])) == [a]
     assert ids(mapa(cli, **base, tipo_empresa_id=tipo["Matriz"])) == sorted([a, b])
     assert ids(mapa(cli, categoria_id=cat)) == [a]
-    assert ids(mapa(cli, situacao_id=sit["Ativa"], porte_id=porte["Pequena"], tipo_empresa_id=tipo["Filial"])) == [c2]
-    assert mapa(cli, situacao_id=sit["Ativa"], porte_id=porte["Grande"])["total"] == 0
+    assert ids(mapa(cli, situacao_id=sit["Ativa"], porte_id=porte["EPP"], tipo_empresa_id=tipo["Filial"])) == [c2]
+    assert mapa(cli, situacao_id=sit["Ativa"], porte_id=porte["Demais"])["total"] == 0
 
 
 def test_campos_personalizados_como_filtro(cli, owner_engine):
@@ -156,7 +156,7 @@ def test_campos_personalizados_como_filtro(cli, owner_engine):
         defs = {}
         for chave, tipo, ops in [("repis", "booleano", None), ("visita", "data", None), ("func", "numero", None),
                                  ("obs", "texto", None), ("origem", "selecao", '["Indicação","Evento"]')]:
-            defs[chave] = db.execute(text("INSERT INTO campos_personalizados (chave, rotulo, tipo, opcoes) VALUES (:c,:c,:t,:o) RETURNING id"),
+            defs[chave] = db.execute(text("INSERT INTO campos_personalizados (sindicato_id, chave, rotulo, tipo, opcoes) VALUES (1,:c,:c,:t,:o) RETURNING id"),
                                      {"c": chave, "t": tipo, "o": ops}).scalar_one()
         a, b = E(db, "A"), E(db, "B")
         for eid, vals in ((a, dict(repis=1, visita="2026-09-27", func=12, obs="Ligar na Terça", origem="Evento")),
@@ -178,15 +178,15 @@ def test_campos_personalizados_como_filtro(cli, owner_engine):
 def test_filtro_de_campo_invalido_422(cli, owner_engine, campo):
     with owner_engine.begin() as db:
         for chave, tipo in (("repis", "booleano"), ("visita", "data"), ("func", "numero")):
-            db.execute(text("INSERT INTO campos_personalizados (chave, rotulo, tipo) VALUES (:c,:c,:t)"), {"c": chave, "t": tipo})
+            db.execute(text("INSERT INTO campos_personalizados (sindicato_id, chave, rotulo, tipo) VALUES (1,:c,:c,:t)"), {"c": chave, "t": tipo})
     assert cli.get("/api/mapa/empresas", params={"campo": campo}).status_code == 422
     assert cli.get("/api/empresas", params={"campo": campo}).status_code == 422
 
 
 def test_campo_inativo_ou_excesso_de_filtros_422(cli, owner_engine):
     with owner_engine.begin() as db:
-        db.execute(text("INSERT INTO campos_personalizados (chave, rotulo, tipo, ativo) VALUES ('velho','v','texto',0)"))
-        db.execute(text("INSERT INTO campos_personalizados (chave, rotulo, tipo) VALUES ('novo','n','texto')"))
+        db.execute(text("INSERT INTO campos_personalizados (sindicato_id, chave, rotulo, tipo, ativo) VALUES (1, 'velho','v','texto',0)"))
+        db.execute(text("INSERT INTO campos_personalizados (sindicato_id, chave, rotulo, tipo) VALUES (1, 'novo','n','texto')"))
     assert cli.get("/api/mapa/empresas", params={"campo": "velho:x"}).status_code == 422
     assert cli.get("/api/mapa/empresas", params={"campo": [f"novo:{i}" for i in range(11)]}).status_code == 422
 
@@ -274,13 +274,13 @@ def test_o_mapa_nunca_chama_o_geocodificador_nem_a_rede(cli, owner_engine, monke
 def test_popup_do_marcador_e_o_minimo_necessario(cli, owner_engine):
     with owner_engine.begin() as db:
         sid = db.execute(text("SELECT id FROM situacoes WHERE nome='Ativa'")).scalar_one()
-        pid = db.execute(text("SELECT id FROM portes WHERE nome='Pequena'")).scalar_one()
-        cid = db.execute(text("INSERT INTO categorias (nome) VALUES ('Alimentação') RETURNING id")).scalar_one()
+        pid = db.execute(text("SELECT id FROM portes WHERE nome='EPP'")).scalar_one()
+        cid = db.execute(text("INSERT INTO categorias (sindicato_id, nome) VALUES (1, 'Alimentação') RETURNING id")).scalar_one()
         i = E(db, "PADARIA", nome_fantasia="Padaria do Zé", cnpj="12884495000148", situacao_id=sid, porte_id=pid, email="x@y.com", celular="81999990000")
         db.execute(text("INSERT INTO empresa_categorias VALUES (:e,:c)"), {"e": i, "c": cid})
         gone = E(db, "excluida", deleted_at="2026-01-01 00:00:00.000")
     r = cli.get(f"/api/mapa/empresas/{i}").json()
-    assert (r["nome"], r["nome_fantasia"], r["cnpj"], r["situacao_nome"], r["porte_nome"]) == ("PADARIA", "Padaria do Zé", "12884495000148", "Ativa", "Pequena")
+    assert (r["nome"], r["nome_fantasia"], r["cnpj"], r["situacao_nome"], r["porte_nome"]) == ("PADARIA", "Padaria do Zé", "12884495000148", "Ativa", "EPP")
     assert r["categorias"] == [{"id": cid, "nome": "Alimentação"}] and r["rua"] == "Rua Marcondes"
     assert "email" not in r and "celular" not in r and "fone" not in r
     assert cli.get(f"/api/mapa/empresas/{gone}").status_code == 404 and cli.get("/api/mapa/empresas/99999").status_code == 404
@@ -324,7 +324,7 @@ def test_proximas_tem_limite_de_consultas(cli):
 def test_sem_login_401_e_visualizador_pode_ler(client, login, owner_engine):
     for p in ("/api/mapa/empresas", "/api/mapa/empresas/1", "/api/mapa/proximas?lat=0&lon=0"):
         assert client.get(p).status_code == 401
-    c, h = login("viewer", "visualizador")
+    c, h = login("viewer", "comum")
     assert c.get("/api/mapa/empresas").status_code == 200
 
 
@@ -352,8 +352,8 @@ def test_mapa_com_4000_empresas_e_rapido_e_usa_indice(cli, owner_engine):
     rnd = random.Random(1)
     with owner_engine.begin() as db:
         sit = db.execute(text("SELECT id FROM situacoes LIMIT 1")).scalar_one()
-        db.execute(text("INSERT INTO empresas (nome, rua, numero, numero_base, bairro, cidade, estado, latitude, longitude, geocode_status, situacao_id) "
-                        "VALUES (:n, :r, :nu, :nb, 'Centro', :c, 'PE', :la, :lo, 'localizado', :s)"),
+        db.execute(text("INSERT INTO empresas (nome, rua, numero, numero_base, bairro, cidade, estado, latitude, longitude, geocode_status, situacao_id, sindicato_id) "
+                        "VALUES (:n, :r, :nu, :nb, 'Centro', :c, 'PE', :la, :lo, 'localizado', :s, 1)"),
                    [{"n": f"E{i}", "r": f"Rua {i % 150}", "nu": str(i % 400), "nb": i % 400, "c": ("Paulista", "Olinda", "Igarassu")[i % 3],
                      "la": -7.9 - rnd.random() * 0.2, "lo": -34.95 + rnd.random() * 0.2, "s": sit} for i in range(4000)])
     t = time.time(); r = mapa(cli); t_todos = time.time() - t

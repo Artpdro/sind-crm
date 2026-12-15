@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { Link } from "react-router-dom";
 import { api, ApiError } from "../api";
 import type { Opcao } from "../types";
 
-const ABAS: [string, string][] = [["situacoes", "Situações"], ["categorias", "Categorias"], ["portes", "Portes"], ["tipos-empresa", "Tipos de empresa"]];
+const ABAS: [string, string][] = [["situacoes", "Situações"], ["portes", "Portes"], ["tipos-empresa", "Tipos de empresa"]];
 
 export default function Cadastros() {
   const [aba, setAba] = useState("situacoes"); const [itens, setItens] = useState<Opcao[]>([]); const [nome, setNome] = useState(""); const [err, setErr] = useState("");
@@ -14,7 +15,7 @@ export default function Cadastros() {
 
   return (
     <section>
-      <h1>Cadastros</h1><p className="muted">Situações, categorias, portes e tipos não ficam fixos no código: você os administra aqui.</p>
+      <h1>Cadastros</h1><p className="muted">Situações, portes e tipos de empresa não ficam fixos no código: você os administra aqui. Os grupos de empresas ficam na aba <Link to="/grupos">Grupos</Link>.</p>
       <div className="tabs" role="tablist">{ABAS.map(([k, r]) => <button key={k} role="tab" aria-selected={aba === k} className={aba === k ? "tab on" : "tab"} onClick={() => setAba(k)}>{r}</button>)}</div>
       <form className="card filters" onSubmit={criar}><label>Novo item<input value={nome} onChange={(e) => setNome(e.target.value)} maxLength={80} required /></label><button className="btn btn-primary">Adicionar</button></form>
       {err && <p role="alert" className="error">{err}</p>}

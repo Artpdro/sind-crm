@@ -4,7 +4,7 @@ import tempfile
 import pytest
 
 # Ambiente de teste ANTES de importar a aplicação.
-os.environ.update(APP_ENV="test", GEOCODER_AUTO="false", COOKIE_SECURE="false", ALLOWED_ORIGINS="http://localhost:5173",
+os.environ.update(APP_ENV="test", GEOCODER_AUTO="false", RECEITA_AUTO="false", COOKIE_SECURE="false", ALLOWED_ORIGINS="http://localhost:5173",
                   FRONTEND_BASE_URL="http://localhost:5173")
 
 from fastapi.testclient import TestClient  # noqa: E402
@@ -34,10 +34,36 @@ def _banco_novo(tmp_path):
     get_settings().pdf_mapa_ruas = False  # testes nunca acessam a internet; os de mapa de ruas ligam e usam um servidor falso
     from app.modules.geocoding import cnefe as _cn
     _cn.limpar_cache()
+    from app.modules.receita import client as _rc
+
+    def _sem_internet(*a, **k):
+        raise OSError("testes não acessam a internet")
+    _rc._instancia = _rc.ConsultaReceita(abrir=_sem_internet)  # testes que precisam trocam por um servidor falso
     init_db(get_engine())
+    # Sindicato padrão dos testes (id 1) com os cadastros-padrão: equivale ao "Sindinorte" de produção.
+    with get_engine().begin() as c:
+        _novo_sindicato(c, "Sindicato Teste")
     yield
     get_engine().dispose()
     get_engine.cache_clear()
+
+
+def _novo_sindicato(c, nome: str) -> int:
+    import re
+    from app.seed import semear_cadastros
+    slug = re.sub(r"[^a-z0-9]+", "-", nome.lower()).strip("-")
+    sid = c.execute(text("INSERT INTO sindicatos (nome, slug) VALUES (:n, :s) RETURNING id"), {"n": nome, "s": slug}).scalar_one()
+    semear_cadastros(c, sid)
+    return sid
+
+
+@pytest.fixture
+def make_sindicato():
+    """Cria outro sindicato (com os cadastros-padrão). Retorna o id."""
+    def _make(nome="Sindicato Outro"):
+        with get_engine().begin() as c:
+            return _novo_sindicato(c, nome)
+    return _make
 
 
 @pytest.fixture
@@ -55,12 +81,14 @@ def client():
 
 @pytest.fixture
 def make_user():
-    def _make(username="ana", role="operador", password=PASSWORD, email=None, must_change=False, active=True):
+    def _make(username="ana", role="admin", password=PASSWORD, email=None, must_change=False, active=True, sindicato_id=1):
+        # superadmin não pertence a sindicato; admin/comum pertencem ao sindicato 1 (o padrão dos testes) se nada for dito
+        sid = None if role == "superadmin" else sindicato_id
         with get_engine().begin() as c:
             return c.execute(
-                text("INSERT INTO users (username, email, role, password_hash, must_change_password, is_active) "
-                     "VALUES (:u, :e, :r, :h, :m, :a) RETURNING id"),
-                {"u": username, "e": email, "r": role, "h": hash_password(password), "m": int(must_change), "a": int(active)},
+                text("INSERT INTO users (username, email, role, sindicato_id, password_hash, must_change_password, is_active) "
+                     "VALUES (:u, :e, :r, :s, :h, :m, :a) RETURNING id"),
+                {"u": username, "e": email, "r": role, "s": sid, "h": hash_password(password), "m": int(must_change), "a": int(active)},
             ).scalar_one()
     return _make
 
@@ -68,9 +96,20 @@ def make_user():
 @pytest.fixture
 def login(client, make_user):
     """Cria usuário e autentica. Retorna (client, csrf_headers)."""
-    def _login(username="ana", role="operador", **kw):
+    def _login(username="ana", role="admin", **kw):
         make_user(username=username, role=role, **kw)
         r = client.post("/api/auth/login", json={"username": username, "password": PASSWORD}, headers=ORIGIN)
         assert r.status_code == 200, r.text
         return client, {**ORIGIN, "X-CSRF-Token": r.json()["csrf_token"]}
     return _login
+
+
+@pytest.fixture
+def asaas():
+    """Asaas simulado já ligado ao sistema (cliente injetado). Chave de teste; nada sai para a internet."""
+    from app.modules.asaas import client as ac
+    from tests.asaas_fake import FakeAsaas
+    fake = FakeAsaas()
+    ac.usar(fake.cliente())
+    yield fake
+    ac.usar(None)

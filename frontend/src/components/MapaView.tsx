@@ -23,7 +23,7 @@ function montarPopup(d: Detalhe, onVer: (id: number) => void) {
   const fantasia = d.nome_fantasia ? linha("Fantasia", d.nome_fantasia) : null; if (fantasia) box.append(fantasia);
   box.append(linha("CNPJ", cnpjFmt(d.cnpj) ?? null),
     linha("Endereço", [[d.rua, d.numero].filter(Boolean).join(", "), d.complemento, d.bairro, [d.cidade, d.estado].filter(Boolean).join(" - ")].filter(Boolean).join(" · ")),
-    linha("Situação", d.situacao_nome), linha("Porte", d.porte_nome), linha("Categoria", d.categorias.map((c) => c.nome).join(", ")));
+    linha("Situação", d.situacao_nome), linha("Porte", d.porte_nome), linha("Grupos", d.categorias.map((c) => c.nome).join(", ")));
   const a = document.createElement("a"); a.href = `/empresas/${d.id}`; a.textContent = "Ver empresa"; a.className = "btn btn-primary";
   a.onclick = (e) => { e.preventDefault(); onVer(d.id); }; box.append(a);
   return box;

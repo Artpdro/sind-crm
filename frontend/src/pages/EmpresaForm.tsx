@@ -12,14 +12,14 @@ const TEXTO: [string, string, string?][] = [["nome", "Nome da Empresa *"], ["nom
 
 export default function EmpresaForm() {
   const { id } = useParams(); const nav = useNavigate(); const [sp] = useSearchParams();
-  const [f, setF] = useState<F>({ ...VAZIO, cnpj: sp.get("cnpj") ?? "" });
+  const [f, setF] = useState<F>({ ...VAZIO, cnpj: sp.get("cnpj") ?? "", nome: sp.get("nome") ?? "", nome_fantasia: sp.get("nome_fantasia") ?? "" });
   const [cats, setCats] = useState<number[]>([]); const [campos, setCampos] = useState<Record<string, string | boolean>>({});
   const [version, setVersion] = useState(0); const [err, setErr] = useState(""); const [busy, setBusy] = useState(false);
   const [L, setL] = useState<{ sit: Opcao[]; porte: Opcao[]; tipo: Opcao[]; cat: Opcao[]; campos: Campo[] }>({ sit: [], porte: [], tipo: [], cat: [], campos: [] });
 
   useEffect(() => {
     Promise.all([api<Opcao[]>("/api/cadastros/situacoes"), api<Opcao[]>("/api/cadastros/portes"), api<Opcao[]>("/api/cadastros/tipos-empresa"),
-      api<Opcao[]>("/api/cadastros/categorias"), api<Campo[]>("/api/campos")]).then(([sit, porte, tipo, cat, cs]) => setL({ sit, porte, tipo, cat, campos: cs })).catch((e) => setErr(e.message));
+      api<Opcao[]>("/api/grupos"), api<Campo[]>("/api/campos")]).then(([sit, porte, tipo, cat, cs]) => setL({ sit, porte, tipo, cat, campos: cs })).catch((e) => setErr(e.message));
   }, []);
   useEffect(() => {
     if (!id) return;
@@ -61,8 +61,8 @@ export default function EmpresaForm() {
       <form className="card form-grid" onSubmit={salvar}>
         {TEXTO.map(([k, r, t]) => <label key={k}>{r}<input type={t ?? "text"} value={f[k]} onChange={set(k)} required={k === "nome"} maxLength={k === "estado" ? 2 : 300} /></label>)}
         {sel("porte_id", "Porte", L.porte)}{sel("tipo_empresa_id", "Tipo de Empresa", L.tipo)}{sel("situacao_id", "Situação", L.sit)}
-        <fieldset className="full"><legend>Categorias</legend>
-          {L.cat.length === 0 && <span className="muted">Nenhuma categoria cadastrada.</span>}
+        <fieldset className="full"><legend>Grupos</legend>
+          {L.cat.length === 0 && <span className="muted">Nenhum grupo criado ainda (crie na aba Grupos).</span>}
           {L.cat.map((c) => <label key={c.id} className="check"><input type="checkbox" checked={cats.includes(c.id)} onChange={() => toggleCat(c.id)} />{c.nome}</label>)}
         </fieldset>
         <label className="full">Informações adicionais<textarea rows={4} value={f.informacoes_adicionais} onChange={set("informacoes_adicionais")} maxLength={20000} /></label>

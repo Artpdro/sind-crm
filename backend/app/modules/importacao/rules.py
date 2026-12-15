@@ -26,6 +26,15 @@ CAMPOS_INFO = ("nome_fantasia", "cnpj", "email", "emails_adicionais", "celular",
                "complemento", "bairro", "cidade", "cep", "estado")
 
 
+PORTES = {"mei": "MEI", "microempreendedor individual": "MEI", "me": "ME", "microempresa": "ME", "micro empresa": "ME",
+          "epp": "EPP", "empresa de pequeno porte": "EPP", "pequeno porte": "EPP", "pequena": "EPP", "pequena empresa": "EPP",
+          "demais": "Demais", "media": "Demais", "grande": "Demais", "media empresa": "Demais", "grande empresa": "Demais"}
+
+
+def porte_de(texto: str) -> str | None:
+    return PORTES.get(" ".join(_k(texto).replace("-", " ").split()))
+
+
 def limpar(v: str) -> str:
     v = "".join(c for c in v if c == "\n" or c == "\t" or ord(c) >= 32)
     return " ".join(v.split())
@@ -83,11 +92,35 @@ def processar(raw: dict[str, str]) -> Linha:
     if not bruto:
         r.motivos.append("Sem CNPJ informado.")
     else:
+        dig = nz.digits_only(bruto)
+        if 12 <= len(dig) <= 13 and nz.cnpj_dv_valid(dig.zfill(14)):
+            dig = dig.zfill(14)  # o Excel apaga os zeros à esquerda quando o CNPJ é gravado como número
+            r.avisos.append(f"CNPJ '{bruto[:20]}' estava sem os zeros à esquerda; corrigido para {dig}.")
         try:
-            d["cnpj"] = nz.normalize_cnpj(bruto)
+            d["cnpj"] = nz.normalize_cnpj(dig if len(dig) == 14 else bruto)
         except ValueError as e:
             d["cnpj_original"] = bruto[:100]
-            r.motivos.append(f"CNPJ informado ('{bruto[:40]}') é inválido ou está incompleto: {e}")
+            if len(dig) == 11:
+                r.motivos.append(f"Foi informado um CPF ('{bruto[:20]}'), não um CNPJ: confira se é empresa ou pessoa física.")
+            else:
+                r.motivos.append(f"CNPJ informado ('{bruto[:40]}') é inválido ou está incompleto: {e}")
+
+    # Porte (opcional): MEI, ME, EPP ou Demais (aceita também os nomes por extenso)
+    d["porte"] = None
+    if campos.get("porte"):
+        d["porte"] = porte_de(campos["porte"])
+        if not d["porte"]:
+            r.avisos.append(f"Porte não reconhecido ignorado: '{campos['porte'][:30]}' (use MEI, ME, EPP ou Demais).")
+
+    # Grupos (opcional): vários separados por vírgula ou ponto e vírgula; grupo que não existe é criado na importação
+    d["grupos"] = []
+    for g in re.split(r"[;,|]", campos.get("grupos", "")):
+        g = neutralizar(limpar(g))
+        if g and len(g) <= 80 and _k(g) not in {_k(x) for x in d["grupos"]}:
+            d["grupos"].append(g)
+        elif g and len(g) > 80:
+            r.avisos.append(f"Nome de grupo longo demais ignorado: '{g[:40]}…'")
+    d["grupos"] = d["grupos"][:20]
 
     # Emails (o principal e os adicionais podem vir misturados)
     ok_p, ruins_p = _emails(campos.get("email", ""))

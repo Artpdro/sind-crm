@@ -76,7 +76,7 @@ class Nominatim:
         self._sleep, self._clock = sleeper, relogio
         self._ultimo: float | None = None
         self._abrir = abrir or urllib.request.build_opener(_SemRedirect).open
-        self.ua = "SindnorteEmpresas/1.0 (uso interno do Sindnorte" + (f"; contato: {self.email})" if self.email else ")")
+        self.ua = "TavaresDeMeloEmpresas/1.0 (uso interno de Tavares de Melo Advogados" + (f"; contato: {self.email})" if self.email else ")")
 
     def montar_url(self, consulta: dict[str, str]) -> str:
         params = {"format": "jsonv2", "addressdetails": "1", "limit": "1", "countrycodes": "br", "accept-language": "pt-BR"}

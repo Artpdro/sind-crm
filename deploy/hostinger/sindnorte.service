@@ -1,0 +1,29 @@
+# /etc/systemd/system/sindnorte.service
+[Unit]
+Description=Sistema Tavares de Melo (FastAPI/uvicorn)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=sindnorte
+Group=sindnorte
+WorkingDirectory=/opt/sindnorte/app/backend
+EnvironmentFile=/opt/sindnorte/app/backend/.env
+ExecStart=/opt/sindnorte/venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000 --workers 1 --proxy-headers --forwarded-allow-ips=127.0.0.1 --no-server-header
+Restart=on-failure
+RestartSec=5
+# Um único worker: o banco é SQLite e as rotinas automáticas (geocodificação, Receita, Asaas) rodam dentro do processo.
+
+# Endurecimento do serviço
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/sindnorte/data /opt/sindnorte/backups
+ProtectKernelTunables=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target

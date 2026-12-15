@@ -112,11 +112,11 @@ def test_bairro_so_vale_como_ultimo_recurso():
 
 # ───────── processamento com o novo motor ─────────
 def test_localizado_pela_rua_grava_observacao_e_aparece_como_aproximado_no_mapa(login, owner_engine):
-    c, h = login("oper", "operador")
+    c, h = login("oper", "admin")
     with owner_engine.begin() as db:
         i = emp(db, numero="S/N", numero_base=None)
     with owner_engine.connect() as db:
-        assert svc.processar_empresa(db, FakeGeo(lambda q: [item(house=None, rank=26, addresstype="road")]), i) == "localizado"
+        assert svc.processar_empresa(db, 1, FakeGeo(lambda q: [item(house=None, rank=26, addresstype="road")]), i) == "localizado"
     with owner_engine.begin() as db:
         e = linha(db, i)
     assert e["geocode_precisao"] == "rua" and "Aproximada pela rua" in e["geocode_erro"] and e["geocode_status"] == "localizado"
@@ -125,11 +125,11 @@ def test_localizado_pela_rua_grava_observacao_e_aparece_como_aproximado_no_mapa(
 
 
 def test_endereco_exato_nao_e_aproximado(login, owner_engine):
-    c, h = login("oper", "operador")
+    c, h = login("oper", "admin")
     with owner_engine.begin() as db:
         emp(db)
     with owner_engine.connect() as db:
-        svc.processar_lote(db, FakeGeo(), 5)
+        svc.processar_lote(db, 1, FakeGeo(), 5)
     assert c.get("/api/mapa/empresas").json()["marcadores"][0]["aprox"] is False
 
 
@@ -141,8 +141,8 @@ def test_rua_que_e_nome_de_municipio_cai_para_cep_e_depois_bairro(owner_engine):
         return [item(house=None, rank=20, addresstype="suburb", cidade="Itapissuma")] if "q" in q else []
     geo = FakeGeo(so_bairro)
     with owner_engine.connect() as db:
-        assert svc.processar_empresa(db, geo, a) == "revisao"
-        assert svc.processar_empresa(db, geo, b) == "revisao"
+        assert svc.processar_empresa(db, 1, geo, a) == "revisao"
+        assert svc.processar_empresa(db, 1, geo, b) == "revisao"
     with owner_engine.begin() as db:
         x = linha(db, a)
     assert x["geocode_precisao"] == "bairro" and "bairro" in x["geocode_erro"] and x["latitude"] is not None
@@ -154,14 +154,14 @@ def test_ilha_de_itamaraca_acha_pelo_nome_alternativo(owner_engine):
         i = emp(db, cidade="Ilha de Itamaracá")
     geo = FakeGeo(lambda q: [item(cidade="Itamaracá")] if q.get("city") == "Itamaracá" else [])
     with owner_engine.connect() as db:
-        assert svc.processar_empresa(db, geo, i) == "localizado"
+        assert svc.processar_empresa(db, 1, geo, i) == "localizado"
 
 
 def test_nenhuma_busca_acha_vira_nao_encontrada_com_motivo(owner_engine):
     with owner_engine.begin() as db:
         i = emp(db)
     with owner_engine.connect() as db:
-        assert svc.processar_empresa(db, FakeGeo(lambda q: []), i) == "nao_encontrado"
+        assert svc.processar_empresa(db, 1, FakeGeo(lambda q: []), i) == "nao_encontrado"
     with owner_engine.begin() as db:
         assert "tentativa" in linha(db, i)["geocode_erro"]
 
@@ -171,15 +171,15 @@ def test_estado_do_servico_registra_o_ultimo_erro_e_o_ultimo_sucesso(owner_engin
     with owner_engine.begin() as db:
         a, b = emp(db, "A"), emp(db, "B", rua="Rua Outra")
     with owner_engine.connect() as db:
-        svc.processar_empresa(db, FakeGeo(lambda q: GeocoderIndisponivel("O serviço respondeu com erro 403.")), a)
+        svc.processar_empresa(db, 1, FakeGeo(lambda q: GeocoderIndisponivel("O serviço respondeu com erro 403.")), a)
         assert svc.ESTADO_SERVICO["ultimo_erro"] == "O serviço respondeu com erro 403." and svc.ESTADO_SERVICO["ultimo_ok_em"] is None
-        svc.processar_empresa(db, FakeGeo(), b)
-        assert svc.ESTADO_SERVICO["ultimo_ok_em"] and svc.resumo(db)["servico"]["ultimo_erro"].endswith("403.")
+        svc.processar_empresa(db, 1, FakeGeo(), b)
+        assert svc.ESTADO_SERVICO["ultimo_ok_em"] and svc.resumo(db, 1)["servico"]["ultimo_erro"].endswith("403.")
 
 
 # ───────── API: diagnóstico, teste, reprocessar ─────────
 def test_diagnostico_mostra_causas_e_exemplos(login, owner_engine):
-    c, h = login("oper", "operador")
+    c, h = login("oper", "admin")
     with owner_engine.begin() as db:
         emp(db, "ok", latitude=-8, longitude=-34.9, geocode_status="localizado", geocode_precisao="endereco")
         emp(db, "aprox", latitude=-8, longitude=-34.9, geocode_status="localizado", geocode_precisao="rua", geocode_erro="Aproximada pela rua")
@@ -194,7 +194,7 @@ def test_diagnostico_mostra_causas_e_exemplos(login, owner_engine):
 
 def test_diagnostico_exige_papel_e_login(client, login):
     assert client.get("/api/geocodificacao/diagnostico").status_code == 401
-    c, h = login("viewer", "visualizador")
+    c, h = login("viewer", "comum")
     assert c.get("/api/geocodificacao/diagnostico").status_code == 403
 
 
@@ -215,7 +215,7 @@ def test_testar_conexao_ok_e_falha_com_mensagem_segura(login, monkeypatch):
 
 def test_testar_conexao_so_admin_e_com_limite(login, monkeypatch):
     monkeypatch.setattr(svc, "criar_geocoder", lambda: FakeGeo())
-    c, h = login("oper", "operador")
+    c, h = login("oper", "comum")
     assert c.post("/api/geocodificacao/testar", headers=h).status_code == 403
     a, ha = login("adm", "admin")
     codes = [a.post("/api/geocodificacao/testar", headers=ha).status_code for _ in range(22)]
@@ -249,7 +249,7 @@ def test_reprocessar_escopos_preserva_coordenadas_e_correcoes_manuais(login, own
 
 
 def test_reprocessar_validacoes_e_permissoes(login):
-    c, h = login("oper", "operador")
+    c, h = login("oper", "comum")
     assert c.post("/api/geocodificacao/reprocessar", json={"escopo": "revisao"}, headers=h).status_code == 403
     a, ha = login("adm", "admin")
     for corpo in [{"escopo": "tudo"}, {}, {"escopo": "revisao", "extra": 1}, {"escopo": "1; DROP TABLE empresas"}]:
@@ -262,7 +262,7 @@ def test_reprocessar_e_reprocessado_pelo_worker(login, owner_engine):
         i = emp(db, geocode_status="nao_encontrado", geocode_erro="x")
     c.post("/api/geocodificacao/reprocessar", json={"escopo": "nao_encontradas"}, headers=h)
     with owner_engine.connect() as db:
-        assert svc.processar_lote(db, FakeGeo(), 5)["localizado"] == 1
+        assert svc.processar_lote(db, 1, FakeGeo(), 5)["localizado"] == 1
     with owner_engine.begin() as db:
         assert linha(db, i)["geocode_status"] == "localizado"
 
@@ -284,11 +284,11 @@ def test_migracao_v4_preserva_precisao_e_aceita_bairro(tmp_path):
     assert init_db(e) is True
     with e.begin() as c:
         assert c.execute(text("SELECT nome, geocode_precisao, latitude FROM empresas ORDER BY id")).all() == [("A", "rua", -8.0), ("B", "manual", None)]
-        c.execute(text("INSERT INTO empresas (nome, geocode_precisao) VALUES ('C', 'bairro')"))
-        assert c.execute(text("SELECT version FROM schema_migrations ORDER BY version")).scalars().all() == [1, 2, 3, 4, 5]
+        c.execute(text("INSERT INTO empresas (sindicato_id, nome, geocode_precisao) VALUES (1, 'C', 'bairro')"))
+        assert c.execute(text("SELECT version FROM schema_migrations ORDER BY version")).scalars().all() == [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
     with pytest.raises(IntegrityError):
         with e.begin() as c:
-            c.execute(text("INSERT INTO empresas (nome, geocode_precisao) VALUES ('D', 'inventado')"))
+            c.execute(text("INSERT INTO empresas (sindicato_id, nome, geocode_precisao) VALUES (1, 'D', 'inventado')"))
 
 
 # ───────── script de terminal ─────────
@@ -352,7 +352,7 @@ def test_pula_a_busca_com_numero_quando_ela_quase_nunca_acha(owner_engine):
     geo = FakeGeo(lambda q: [] if q.get("street", "")[:1].isdigit() else [item(house=None, rank=26, addresstype="road")])
     with owner_engine.connect() as db:
         for i in ids:
-            assert svc.processar_empresa(db, geo, i) == "localizado"      # todas acabam localizadas pela rua
+            assert svc.processar_empresa(db, 1, geo, i) == "localizado"      # todas acabam localizadas pela rua
     n = len(_numeradas(geo))
     assert 40 <= n < 50                                                   # 40 de amostra + algumas sondas; as outras ~35 foram puladas
     assert svc.NUMERO["puladas"] > 30
@@ -363,7 +363,7 @@ def test_nao_pula_quando_a_busca_com_numero_funciona(owner_engine):
     geo = FakeGeo()                                                       # número sempre achado
     with owner_engine.connect() as db:
         for i in ids:
-            svc.processar_empresa(db, geo, i)
+            svc.processar_empresa(db, 1, geo, i)
     assert len(_numeradas(geo)) == 60 and svc.NUMERO["puladas"] == 0
 
 
@@ -377,10 +377,10 @@ def test_sonda_periodica_percebe_que_o_mapa_melhorou(owner_engine):
     geo = FakeGeo(fn)
     with owner_engine.connect() as db:
         for i in ids[:60]:
-            svc.processar_empresa(db, geo, i)
+            svc.processar_empresa(db, 1, geo, i)
         melhorou["sim"] = True
         for i in ids[60:]:
-            svc.processar_empresa(db, geo, i)
+            svc.processar_empresa(db, 1, geo, i)
     with owner_engine.begin() as db:
         assert db.execute(text("SELECT count(*) FROM empresas WHERE geocode_precisao = 'endereco'")).scalar_one() >= 2   # as sondas acharam endereço exato
     assert svc.NUMERO["acertos"] >= 2
@@ -394,7 +394,7 @@ def test_pular_pode_ser_desligado_e_o_dry_run_nunca_pula(owner_engine, monkeypat
     monkeypatch.setattr(get_settings(), "geocoder_pular_numero_raro", False)
     with owner_engine.connect() as db:
         for i in ids:
-            svc.processar_empresa(db, geo, i)
+            svc.processar_empresa(db, 1, geo, i)
     assert len(_numeradas(geo)) == 70 and svc.NUMERO["puladas"] == 0
     svc.resetar_estatisticas()
     with owner_engine.begin() as db:  # novas pendentes para a simulação
@@ -413,10 +413,10 @@ def test_busca_com_numero_ja_em_cache_nao_e_pulada(owner_engine):
     svc.NUMERO.update(tentativas=100, acertos=0)
     geo = FakeGeo()
     with owner_engine.connect() as db:                                    # cache já tem a resposta do número exato
-        e = svc.carregar(db, i)
+        e = svc.carregar(db, 1, i)
         c = svc.montar_consultas(e)[0]
         svc._cache_put(db, c.chave, {"lat": -7.9, "lon": -34.9, "precisao": "endereco", "confere": True}); db.commit()
-        assert svc.processar_empresa(db, geo, i) == "localizado" and geo.chamadas == []
+        assert svc.processar_empresa(db, 1, geo, i) == "localizado" and geo.chamadas == []
     with owner_engine.begin() as db:
         assert linha(db, i)["geocode_precisao"] == "endereco"
 
@@ -437,7 +437,7 @@ def test_empresa_so_com_municipio_explica_no_cadastro(owner_engine):
     with owner_engine.begin() as db:
         i = emp(db, rua="Itapissuma", numero="113", numero_base=113, cidade="Itapissuma", cep=None)
     with owner_engine.connect() as db:
-        assert svc.processar_empresa(db, FakeGeo(lambda q: []), i) == "nao_encontrado"
+        assert svc.processar_empresa(db, 1, FakeGeo(lambda q: []), i) == "nao_encontrado"
     with owner_engine.begin() as db:
         assert "só o município" in linha(db, i)["geocode_erro"]
 
@@ -487,11 +487,11 @@ def test_email_valido_e_aceito_e_vai_no_user_agent(tmp_path, monkeypatch):
     _sem_ambiente(monkeypatch)
     from app.modules.geocoding.client import Nominatim
     f = tmp_path / ".env"
-    f.write_text("GEOCODER_EMAIL=ti@sindnorte.org.br   # contato\n")
+    f.write_text("GEOCODER_EMAIL=ti@exemplo.com.br   # contato\n")
     s = Settings(_env_file=str(f))
-    assert s.geocoder_email == "ti@sindnorte.org.br"
+    assert s.geocoder_email == "ti@exemplo.com.br"
     g = Nominatim("https://nominatim.example.org", s.geocoder_email)
-    assert "ti@sindnorte.org.br" in g.ua and "email=ti%40sindnorte.org.br" in g.montar_url({"q": "x"})
+    assert "ti@exemplo.com.br" in g.ua and "email=ti%40exemplo.com.br" in g.montar_url({"q": "x"})
 
 
 @pytest.mark.parametrize("lixo", ["# SEU contato (ex.: ti@x.org)", "texto qualquer", "a@b", "x\r\nHost: evil.com", ""])

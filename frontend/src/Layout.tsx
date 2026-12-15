@@ -1,10 +1,31 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
-import { useAuth } from "./auth";
+import { api } from "./api";
+import { ehAdmin, ehSuper, podeEscrever, ROTULO_PERFIL, useAuth, type Sindicato } from "./auth";
 import logo from "./assets/logo.png";
 import logoBranca from "./assets/logo-branca.png";
 
-const ROLE: Record<string, string> = { admin: "Administrador", operador: "Operador", visualizador: "Visualizador" };
+
+
+/** Superadmin: escolhe em qual sindicato trabalha. Trocar recarrega a página inteira (nada do sindicato anterior fica na tela). */
+function SeletorSindicato() {
+  const { user } = useAuth();
+  const [lista, setLista] = useState<Sindicato[]>([]); const [erro, setErro] = useState("");
+  useEffect(() => { api<{ sindicatos: Sindicato[] }>("/api/sessao/sindicatos").then((r) => setLista(r.sindicatos)).catch(() => setLista([])); }, []);
+  async function trocar(id: string) {
+    setErro("");
+    try { await api("/api/sessao/sindicato", { method: "POST", body: { sindicato_id: Number(id) } }); window.location.assign("/"); }
+    catch { setErro("Não foi possível trocar de sindicato."); }
+  }
+  return (
+    <label className="seletor-sindicato">Sindicato
+      <select value={user?.sindicato?.id ?? ""} onChange={(e) => void trocar(e.target.value)} aria-label="Sindicato em que você está trabalhando">
+        {!user?.sindicato && <option value="">Escolha um sindicato…</option>}
+        {lista.map((s) => <option key={s.id} value={s.id}>{s.nome}</option>)}
+      </select>{erro && <span className="error"> {erro}</span>}
+    </label>
+  );
+}
 
 export default function Layout({ children }: { children: ReactNode }) {
   const { user, logout } = useAuth();
@@ -14,8 +35,8 @@ export default function Layout({ children }: { children: ReactNode }) {
     <div className="shell">
       <header className={user ? "topbar" : "topbar sem-menu"}>
         <div className="container topbar-in">
-          <Link to="/" className="brand" aria-label="Sindnorte — início">
-            <img src={logo} alt="Sindnorte PE — Sindicato Empresarial do Sistema Comércio" width={150} height={58} />
+          <Link to="/" className="brand" aria-label="Tavares de Melo — início">
+            <img src={logo} alt="Tavares de Melo Advogados Associados" width={212} height={54} />
           </Link>
           {user && (
             <>
@@ -25,14 +46,18 @@ export default function Layout({ children }: { children: ReactNode }) {
               <nav id="menu" className={open ? "menu open" : "menu"}>
                 <NavLink to="/" end={true} onClick={() => setOpen(false)}>Início</NavLink>
                 <NavLink to="/empresas" end={true} onClick={() => setOpen(false)}>Empresas</NavLink>
+                <NavLink to="/grupos" end={false} onClick={() => setOpen(false)}>Grupos</NavLink>
                 <NavLink to="/mapa" end={false} onClick={() => setOpen(false)}>Mapa</NavLink>
                 <NavLink to="/consultar" end={false} onClick={() => setOpen(false)}>Consultar</NavLink>
                 <NavLink to="/relatorios" end={false} onClick={() => setOpen(false)}>Relatórios</NavLink>
-                {user.role !== "visualizador" && <NavLink to="/empresas/nova" end={false} onClick={() => setOpen(false)}>Cadastrar</NavLink>}
-                {user.role !== "visualizador" && <NavLink to="/localizacao" end={false} onClick={() => setOpen(false)}>Localização</NavLink>}
-                {user.role === "admin" && <NavLink to="/importar" end={false} onClick={() => setOpen(false)}>Importar</NavLink>}
-                {user.role === "admin" && <NavLink to="/cadastros" end={false} onClick={() => setOpen(false)}>Cadastros</NavLink>}
-                <span className="who"><strong>{user.username}</strong><br />{ROLE[user.role]}</span>
+                {podeEscrever(user) && <NavLink to="/localizacao" end={false} onClick={() => setOpen(false)}>Localização</NavLink>}
+                {ehAdmin(user) && <NavLink to="/importar" end={false} onClick={() => setOpen(false)}>Importar</NavLink>}
+                {ehAdmin(user) && <NavLink to="/asaas" end={false} onClick={() => setOpen(false)}>Asaas</NavLink>}
+                {ehSuper(user) && <NavLink to="/sindicatos" end={false} onClick={() => setOpen(false)}>Sindicatos</NavLink>}
+                {ehAdmin(user) && <NavLink to="/usuarios" end={false} onClick={() => setOpen(false)}>Usuários</NavLink>}
+                {ehAdmin(user) && <NavLink to="/cadastros" end={false} onClick={() => setOpen(false)}>Cadastros</NavLink>}
+                {ehSuper(user) ? <SeletorSindicato /> : user.sindicato && <span className="sindicato-ativo">{user.sindicato.nome}</span>}
+                <span className="who"><strong>{user.username}</strong><br />{ROTULO_PERFIL[user.role]}</span>
                 <button className="btn btn-ghost" onClick={async () => { await logout(); nav("/login"); }}>Sair</button>
               </nav>
             </>
@@ -42,9 +67,11 @@ export default function Layout({ children }: { children: ReactNode }) {
       <main className="container main">{children}</main>
       <footer className="footer">
         <div className="container footer-in">
-          <div><img src={logoBranca} alt="Sindnorte PE" width={144} height={56} />Sindicato Empresarial do Sistema Comércio<br /><span style={{ opacity: .8 }}>CNC · Fecomércio · Sesc · Senac</span></div>
-          <div>Sede: Rua Epitácio Pessoa, 04, Centro — Paulista, PE<br />Seg a Sex, 07:30–12:00 / 13:00–17:00</div>
-          <div className="footer-fim">Sistema de gestão e mapa de empresas · uso interno · contém dados pessoais protegidos pela LGPD</div>
+          <div><img src={logoBranca} alt="Tavares de Melo Advogados Associados" width={236} height={60} /></div>
+          <div className="footer-id">
+            <strong>Tavares de Melo Advogados Associados - 40.683.169/0001-08</strong>
+            <span>Feito por Arthur Pedro, CNPJ: 64.720.529/0001-62</span>
+          </div>
         </div>
       </footer>
     </div>

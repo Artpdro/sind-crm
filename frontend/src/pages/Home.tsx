@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { api } from "../api";
-import { useAuth } from "../auth";
+import { ehAdmin, podeEscrever, useAuth } from "../auth";
 import { TIPOS_INTERACAO } from "../types";
+import { brl, dataBr as dataIso, GRUPO_COR } from "../lib-financeiro";
 
 type Dist = { id: number | null; nome: string; cor: string | null; total: number };
 type Painel = {
@@ -25,23 +26,42 @@ function Lista({ titulo, dados }: { titulo: string; dados: Dist[] }) {
   );
 }
 
-// O dashboard com estatísticas do banco entra na Fase 5; o Mapa na Fase 4; a Importação na Fase 3.
+type PainelAsaas = { configurado: boolean; ambiente: string; empresas_vinculadas: number; ultima_sincronizacao: string | null;
+  totais: Record<"pendente" | "vencida" | "paga", { valor_centavos: number; quantidade: number }>;
+  maiores_vencidos: { id: number; nome: string; quantidade: number; valor_centavos: number; mais_antiga: string }[] };
+
+function FinanceiroAsaas({ admin }: { admin: boolean }) {
+  const [a, setA] = useState<PainelAsaas | null>(null);
+  useEffect(() => { api<PainelAsaas>("/api/asaas/painel").then(setA).catch(() => {}); }, []);
+  if (!a) return null;
+  if (!a.configurado || a.empresas_vinculadas === 0) return (
+    <div className="card asaas-home"><h2>Financeiro</h2>
+      <p className="muted">{admin ? (!a.configurado ? "A integração com o Asaas ainda não foi configurada." : "Nenhuma empresa sincronizada com o Asaas ainda.") : "O financeiro ainda não foi liberado. Avise o administrador."}</p>
+      {admin && <Link className="btn btn-primary" to="/asaas">Configurar / sincronizar o Asaas</Link>}</div>);
+  const itens = [["pendente", "A receber (pendente)"], ["vencida", "Vencido"], ["paga", "Recebido"]] as const;
+  return (
+    <div className="card asaas-home">
+      <div className="row"><h2>Financeiro{admin && <> (Asaas) <span className="badge" style={{ background: a.ambiente === "producao" ? "#2f6b3f" : "#84662f" }}>{a.ambiente === "producao" ? "produção" : "testes"}</span></>}</h2>
+        <Link to="/empresas?asaas=sim" className="muted">{a.empresas_vinculadas} empresa(s) com cobranças →</Link></div>
+      <div className="fin-cards">{itens.map(([g, rot]) => (
+        <Link key={g} to="/empresas?asaas=sim" className="fin-card" style={{ borderTopColor: GRUPO_COR[g] }}>
+          <span className="muted">{rot}</span><strong style={{ color: GRUPO_COR[g] }}>{brl(a.totais[g].valor_centavos)}</strong><span className="muted">{a.totais[g].quantidade} cobrança(s)</span></Link>))}</div>
+      {a.maiores_vencidos.length > 0 && (<><h3>Empresas com mais valores vencidos</h3>
+        <ul className="lista">{a.maiores_vencidos.map((v) => (
+          <li key={v.id} className="item-ativ"><Link to={`/empresas/${v.id}?aba=financeiro`}>{v.nome}</Link> — <strong style={{ color: GRUPO_COR.vencida }}>{brl(v.valor_centavos)}</strong>{" "}
+            <small className="muted">({v.quantidade} cobrança(s) · a mais antiga venceu em {dataIso(v.mais_antiga)})</small></li>))}</ul></>)}
+      {a.ultima_sincronizacao && <p className="muted">Valores atualizados em {dataIso(a.ultima_sincronizacao)}.</p>}
+    </div>);
+}
+
 export default function Home() {
   const { user } = useAuth();
-  const escreve = user?.role !== "visualizador";
+  const escreve = podeEscrever(user);
   const [p, setP] = useState<Painel | null>(null); const [err, setErr] = useState("");
   useEffect(() => { api<Painel>("/api/dashboard").then(setP).catch((e) => setErr(e.message)); }, []);
-  const cards: [string, string, string | null][] = [
-    ["Relatórios", "PDF e resumo de atividades por data.", "/relatorios"],
-    ["Empresas", "Lista com busca, filtros e paginação.", "/empresas"],
-    ["Consultar empresa", "Busque pelo CNPJ.", "/consultar"],
-    ["Cadastrar empresa", "Cadastro manual.", escreve ? "/empresas/nova" : null],
-    ["Cadastros", "Situações, categorias, portes e tipos.", user?.role === "admin" ? "/cadastros" : null],
-    ["Importar empresas", "Planilha Excel (.xlsx) com prévia.", user?.role === "admin" ? "/importar" : null], ["Mapa de Empresas", "Pesquise, filtre e veja as empresas no mapa.", "/mapa"], ["Localização", "Geocodificação e correções.", escreve ? "/localizacao" : null],
-  ];
   return (
     <section>
-      <div className="hero"><h1>Olá, {user?.username}</h1><p>Sistema de gestão e mapa de empresas do Sindnorte.</p></div>
+      <div className="hero"><h1>Olá, {user?.username}</h1><p>Sistema de gestão e mapa de empresas · Tavares de Melo Advogados Associados.</p></div>
       {err && <p role="alert" className="error">{err}</p>}
       {p && (
         <>
@@ -53,12 +73,12 @@ export default function Home() {
           </div>
           {(p.geocode.pendente > 0 || p.geocode.revisao > 0 || p.geocode.nao_encontrado > 0) &&
             <p className="muted">Localização: {p.geocode.localizado} localizadas · {p.geocode.pendente} pendentes · {p.geocode.revisao} para revisão · {p.geocode.nao_encontrado} não encontradas. {escreve && <Link to="/localizacao">Abrir Localização</Link>}</p>}
+          <FinanceiroAsaas admin={ehAdmin(user)} />
           <div className="grid2">
             <Lista titulo="Por situação" dados={p.por_situacao} />
             <Lista titulo="Por cidade" dados={p.por_cidade} />
             <Lista titulo="Por porte" dados={p.por_porte} />
-            <Lista titulo="Por tipo de empresa" dados={p.por_tipo} />
-            <Lista titulo="Por categoria" dados={p.por_categoria} />
+            <Lista titulo="Por grupo" dados={p.por_categoria} />
             <div className="card"><h2>Cadastradas recentemente</h2>
               <ul className="lista">{p.empresas_recentes.map((e) => <li key={e.id} className="item-ativ"><Link to={`/empresas/${e.id}`}>{e.nome}</Link><br /><small className="muted">{[e.cidade, e.situacao_nome, dataBr(e.created_at)].filter(Boolean).join(" · ")}</small></li>)}</ul></div>
           </div>
@@ -68,11 +88,6 @@ export default function Home() {
                 <Link to={`/empresas/${i.empresa_id}`}>{i.empresa}</Link> — {i.descricao}</li>)}</ul>}
           </div>
         </>)}
-      <div className="grid">
-        {cards.filter(([, , to]) => to || true).map(([t, d, to]) => to
-          ? <Link key={t} to={to} className="card card-link"><h2>{t}</h2><p className="muted">{d}</p></Link>
-          : <article key={t} className="card off"><h2>{t}</h2><p className="muted">Indisponível nesta fase.</p></article>)}
-      </div>
     </section>
   );
 }

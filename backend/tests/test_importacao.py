@@ -123,7 +123,8 @@ def test_cnpj_numerico_na_celula_e_zeros_perdidos(login, owner_engine):
     confirmar(c, h, imp)
     a, b = empresas(owner_engine)
     assert a["cnpj"] == C1
-    assert b["cnpj"] is None and b["cnpj_original"] == str(perdido) and b["precisa_revisao"] == 1  # não inventa o zero
+    # o zero só é recolocado porque o dígito verificador confere (13 dígitos + DV válido = CNPJ sem o zero à esquerda)
+    assert b["cnpj"] == C2 and b["cnpj_original"] is None
 
 
 # ───────── Revisão: sem CNPJ / CNPJ ruim / dados duvidosos ─────────
@@ -184,7 +185,7 @@ def test_marcar_como_revisada_e_filtro(login, make_user):
     eid = lista["itens"][0]["id"]
     from fastapi.testclient import TestClient
     from app.main import app
-    make_user("viewer", "visualizador")
+    make_user("viewer", "comum")
     v = TestClient(app, base_url="http://localhost:5173")
     rv = v.post("/api/auth/login", json={"username": "viewer", "password": PASSWORD}, headers=ORIGIN)
     hv = {**ORIGIN, "X-CSRF-Token": rv.json()["csrf_token"]}
@@ -390,7 +391,7 @@ def test_xss_na_planilha_fica_como_texto(login):
 def test_extensao_e_mime_falsos(login):
     c, h = login("adm", "admin")
     ok = xlsx([L()])
-    assert enviar(c, h, ok, nome="clientes.xls").status_code == 422
+    assert enviar(c, h, ok, nome="clientes.xls").status_code == 201  # .xls é aceito; o formato real é detectado pelo conteúdo
     assert enviar(c, h, ok, nome="clientes.csv").status_code == 422
     assert enviar(c, h, ok, nome="clientes.xlsm").status_code == 422
     assert enviar(c, h, ok, nome="clientes").status_code == 422
@@ -495,7 +496,7 @@ def test_limite_de_envios_por_hora(login):
 
 
 # ───────── Permissões ─────────
-@pytest.mark.parametrize("papel", ["operador", "visualizador"])
+@pytest.mark.parametrize("papel", ["comum"])
 def test_so_administrador_importa(login, papel):
     c, h = login("user", papel)
     assert enviar(c, h, xlsx([L()])).status_code == 403

@@ -22,19 +22,19 @@ def paralelo(fns):
 
 @pytest.fixture
 def cli(login):
-    return login("ana", "operador")
+    return login("ana", "admin")
 
 
 # ───────── concorrência ─────────
 def test_edicoes_simultaneas_com_a_mesma_versao_so_uma_vence(login, make_user, owner_engine):
-    c1, h1 = login("ana", "operador")
+    c1, h1 = login("ana", "admin")
     with owner_engine.begin() as db:
         i = E(db, "Original", "1")
     from fastapi.testclient import TestClient
     from app.main import app
     clientes = []
     for nome in ("bia", "caio", "dora", "edu"):
-        make_user(username=nome, role="operador")
+        make_user(username=nome, role="admin")
         c = TestClient(app, base_url="http://localhost:5173", raise_server_exceptions=False)
         r = c.post("/api/auth/login", json={"username": nome, "password": "Senha-Forte-123"}, headers=ORIGIN)
         clientes.append((c, {**ORIGIN, "X-CSRF-Token": r.json()["csrf_token"]}, nome))
@@ -104,7 +104,7 @@ def test_cabecalhos_de_seguranca_nos_novos_endpoints(cli, owner_engine):
 
 
 def test_perfil_visualizador_nao_altera_nada_pelos_novos_endpoints(login):
-    c, h = login("vera", "visualizador")
+    c, h = login("vera", "comum")
     for m in (c.post, c.put, c.patch, c.delete):
         assert m("/api/dashboard", headers=h).status_code in (404, 405)
         assert m("/api/relatorios/empresas.pdf", headers=h).status_code in (404, 405)

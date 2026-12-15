@@ -1,0 +1,58 @@
+# Versão local para Windows (INICIAR.bat): ambiente e configuração da máquina
+backend/.venv-win/
+backend/.env
+backend/backups/
+backend/data/*.db-wal
+backend/data/*.db-shm
+
+# Cache do Python gerado ao rodar testes/servidor
+__pycache__/
+*.pyc
+
+# Produção / higiene do repositório (nada disso deve ir para o GitHub)
+backend/.venv/
+frontend/node_modules/
+backend/data/*.db
+backend/data/*.sqlite*
+*.env
+.env.*
+!.env.example
+!backend/.env.example
+
+# --- Dados, segredos e arquivos locais: NUNCA vão para o GitHub ---
+backend/data/*
+!backend/data/.gitkeep
+backend/data/tiles/
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.dump
+*.bak
+*.pem
+*.key
+*.p12
+*.pfx
+*.log
+.env
+!.env.example
+!.env.production.example
+!backend/.env.production.example
+# Bases de endereços do IBGE (CNEFE): baixe em ibge.gov.br e importe com scripts.cnefe (ver README)
+/*.zip
+backend/data/cnefe.db
+
+# Caches, ferramentas e editor
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+.claude/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.swp
+*.pid
+frontend/dist/.vite/

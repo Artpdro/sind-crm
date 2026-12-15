@@ -3,6 +3,8 @@ Regras de integridade ficam no BANCO: PK interna, CNPJ UNIQUE, CHECKs, chaves es
 histórico e auditoria imutáveis por trigger."""
 from sqlalchemy.engine import Engine
 
+from app import migracao_v12
+
 NOW = "strftime('%Y-%m-%d %H:%M:%f','now')"
 
 _SCHEMA_TEMPLATE = """
@@ -310,7 +312,287 @@ INSERT INTO schema_migrations (version) VALUES (5);
 COMMIT;
 """
 
-MIGRACOES = [(1, SCHEMA_SQL), (2, SCHEMA_V2_SQL), (3, SCHEMA_V3_SQL), (4, SCHEMA_V4_SQL), (5, SCHEMA_V5_SQL)]
+SCHEMA_V6_SQL = """
+BEGIN;
+-- Situação cadastral e porte na Receita Federal, verificados automaticamente em segundo plano (cadastro e importação).
+ALTER TABLE empresas ADD COLUMN receita_status TEXT NOT NULL DEFAULT 'pendente'
+    CHECK (receita_status IN ('pendente','ok','nao_encontrado','sem_cnpj','erro'));
+ALTER TABLE empresas ADD COLUMN receita_classificacao TEXT
+    CHECK (receita_classificacao IS NULL OR receita_classificacao IN ('ativa','inapta','inativa','desconhecida'));
+ALTER TABLE empresas ADD COLUMN receita_situacao TEXT CHECK (length(receita_situacao) <= 40);
+ALTER TABLE empresas ADD COLUMN receita_data_situacao TEXT CHECK (length(receita_data_situacao) <= 10);
+ALTER TABLE empresas ADD COLUMN receita_motivo TEXT CHECK (length(receita_motivo) <= 300);
+ALTER TABLE empresas ADD COLUMN receita_porte TEXT CHECK (length(receita_porte) <= 40);
+ALTER TABLE empresas ADD COLUMN receita_mei INTEGER CHECK (receita_mei IS NULL OR receita_mei IN (0,1));
+ALTER TABLE empresas ADD COLUMN receita_razao_social TEXT CHECK (length(receita_razao_social) <= 300);
+ALTER TABLE empresas ADD COLUMN receita_fonte TEXT CHECK (length(receita_fonte) <= 40);
+ALTER TABLE empresas ADD COLUMN receita_consultado_em TEXT;
+ALTER TABLE empresas ADD COLUMN receita_tentativas INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE empresas ADD COLUMN receita_erro TEXT CHECK (receita_erro IS NULL OR length(receita_erro) <= 200);
+UPDATE empresas SET receita_status = 'sem_cnpj' WHERE cnpj IS NULL;
+CREATE INDEX empresas_receita_status_idx ON empresas (receita_status);
+CREATE INDEX empresas_receita_classificacao_idx ON empresas (receita_classificacao);
+-- CNPJ mudou (edição, importação, qualquer caminho): o resultado antigo não vale mais; volta para a fila.
+CREATE TRIGGER empresas_cnpj_receita AFTER UPDATE OF cnpj ON empresas WHEN OLD.cnpj IS NOT NEW.cnpj
+BEGIN
+    UPDATE empresas SET receita_status = CASE WHEN NEW.cnpj IS NULL THEN 'sem_cnpj' ELSE 'pendente' END,
+        receita_classificacao = NULL, receita_situacao = NULL, receita_data_situacao = NULL, receita_motivo = NULL,
+        receita_porte = NULL, receita_mei = NULL, receita_razao_social = NULL, receita_fonte = NULL,
+        receita_consultado_em = NULL, receita_tentativas = 0, receita_erro = NULL
+    WHERE id = NEW.id;
+END;
+INSERT INTO schema_migrations (version) VALUES (6);
+COMMIT;
+"""
+
+SCHEMA_V7_SQL = """
+BEGIN;
+-- Empresa gravada sem CNPJ (cadastro ou importação) já nasce como 'sem_cnpj' na Receita, em vez de 'pendente'
+-- (antes ficava mostrando "Verificando…" até a fila passar por ela).
+CREATE TRIGGER empresas_receita_sem_cnpj AFTER INSERT ON empresas WHEN NEW.cnpj IS NULL AND NEW.receita_status = 'pendente'
+BEGIN
+    UPDATE empresas SET receita_status = 'sem_cnpj' WHERE id = NEW.id;
+END;
+UPDATE empresas SET receita_status = 'sem_cnpj' WHERE cnpj IS NULL AND receita_status = 'pendente';
+INSERT INTO schema_migrations (version) VALUES (7);
+COMMIT;
+"""
+
+SCHEMA_V8_SQL = """
+BEGIN;
+-- Portes passam a ser os mesmos da Receita Federal: MEI, ME, EPP e Demais.
+UPDATE portes SET nome = 'ME' WHERE nome = 'Microempresa' AND NOT EXISTS (SELECT 1 FROM portes WHERE nome = 'ME');
+UPDATE portes SET nome = 'EPP' WHERE nome = 'Pequena' AND NOT EXISTS (SELECT 1 FROM portes WHERE nome = 'EPP');
+INSERT OR IGNORE INTO portes (nome) VALUES ('MEI'), ('ME'), ('EPP'), ('Demais');
+UPDATE portes SET ativa = 1 WHERE nome IN ('MEI', 'ME', 'EPP', 'Demais');
+UPDATE empresas SET porte_id = (SELECT id FROM portes WHERE nome = 'ME') WHERE porte_id IN (SELECT id FROM portes WHERE nome = 'Microempresa');
+UPDATE empresas SET porte_id = (SELECT id FROM portes WHERE nome = 'EPP') WHERE porte_id IN (SELECT id FROM portes WHERE nome = 'Pequena');
+UPDATE empresas SET porte_id = (SELECT id FROM portes WHERE nome = 'Demais') WHERE porte_id IN (SELECT id FROM portes WHERE nome IN ('Média', 'Grande'));
+DELETE FROM portes WHERE nome IN ('Microempresa', 'Pequena', 'Média', 'Grande');
+-- quem já foi verificado na Receita e está sem porte (ou é MEI marcado como ME) recebe o porte da Receita
+UPDATE empresas SET porte_id = (SELECT id FROM portes WHERE nome = 'MEI')
+ WHERE receita_mei = 1 AND (porte_id IS NULL OR porte_id = (SELECT id FROM portes WHERE nome = 'ME'));
+UPDATE empresas SET porte_id = (SELECT id FROM portes WHERE nome = CASE receita_porte WHEN 'Microempresa' THEN 'ME'
+                                WHEN 'Empresa de Pequeno Porte' THEN 'EPP' WHEN 'Demais' THEN 'Demais' END)
+ WHERE porte_id IS NULL AND receita_porte IN ('Microempresa', 'Empresa de Pequeno Porte', 'Demais');
+-- "Categorias" passam a se chamar Grupos (mesma tabela); grupo não tem "inativo": todos ficam disponíveis
+UPDATE categorias SET ativa = 1;
+INSERT INTO schema_migrations (version) VALUES (8);
+COMMIT;
+"""
+
+SCHEMA_V9_SQL = """
+BEGIN;
+-- Anexos (fotos/arquivos) das interações, ex.: comprovar uma visita. Opcionais; o conteúdo fica no próprio banco
+-- (o backup leva junto). Ficam numa tabela à parte para a listagem nunca carregar os arquivos.
+CREATE TABLE interacao_anexos (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    interacao_id  INTEGER NOT NULL REFERENCES interacoes(id) ON DELETE RESTRICT,
+    empresa_id    INTEGER NOT NULL REFERENCES empresas(id) ON DELETE RESTRICT,
+    usuario_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
+    nome          TEXT NOT NULL CHECK (length(nome) BETWEEN 1 AND 120),
+    mime          TEXT NOT NULL,
+    tamanho       INTEGER NOT NULL CHECK (tamanho > 0),
+    sha256        TEXT NOT NULL,
+    conteudo      BLOB NOT NULL,
+    created_at    TEXT NOT NULL DEFAULT (__NOW__)
+);
+CREATE INDEX interacao_anexos_interacao_idx ON interacao_anexos(interacao_id);
+INSERT INTO schema_migrations (version) VALUES (9);
+COMMIT;
+""".replace("__NOW__", NOW)  # nosec B608 (constante do código)
+
+SCHEMA_V11_SQL = """
+-- Perfis: admin (Administrador) e comum (Usuário Comum: consulta, relatórios e registro de visitas).
+-- 'operador' e 'visualizador' viram 'comum'. Reconstrução da tabela (12 passos do SQLite) com chaves
+-- estrangeiras desligadas, para o DROP não apagar sessões em cascata. O backup pré-migração é automático.
+PRAGMA foreign_keys=OFF;
+BEGIN;
+CREATE TABLE users_novo (
+    id                    INTEGER PRIMARY KEY AUTOINCREMENT,
+    username              TEXT NOT NULL UNIQUE COLLATE NOCASE
+                          CHECK (length(username) BETWEEN 3 AND 50 AND username NOT GLOB '*[^A-Za-z0-9._-]*'),
+    email                 TEXT UNIQUE COLLATE NOCASE CHECK (email IS NULL OR length(email) <= 320),
+    full_name             TEXT,
+    password_hash         TEXT NOT NULL,
+    role                  TEXT NOT NULL CHECK (role IN ('admin','comum')),
+    is_active             INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0,1)),
+    must_change_password  INTEGER NOT NULL DEFAULT 0 CHECK (must_change_password IN (0,1)),
+    failed_attempts       INTEGER NOT NULL DEFAULT 0,
+    locked_until          TEXT,
+    last_login_at         TEXT,
+    created_at            TEXT NOT NULL DEFAULT (__NOW__),
+    updated_at            TEXT NOT NULL DEFAULT (__NOW__)
+);
+INSERT INTO users_novo (id, username, email, full_name, password_hash, role, is_active, must_change_password,
+                        failed_attempts, locked_until, last_login_at, created_at, updated_at)
+SELECT id, username, email, full_name, password_hash,
+       CASE WHEN role = 'admin' THEN 'admin' ELSE 'comum' END,
+       is_active, must_change_password, failed_attempts, locked_until, last_login_at, created_at, updated_at
+FROM users;
+DROP TABLE users;
+ALTER TABLE users_novo RENAME TO users;
+CREATE TRIGGER users_updated AFTER UPDATE ON users
+BEGIN UPDATE users SET updated_at = __NOW__ WHERE id = NEW.id; END;
+INSERT INTO schema_migrations (version) VALUES (11);
+COMMIT;
+PRAGMA foreign_keys=ON;
+""".replace("__NOW__", NOW)  # nosec B608 (constante do código)
+
+SCHEMA_V10_SQL = """
+BEGIN;
+-- Integração com o Asaas (API v3). O Asaas é a fonte dos dados cadastrais e financeiros; estas tabelas são uma
+-- CÓPIA sincronizada (consulta rápida) + o vínculo entre os IDs internos e os do Asaas. Valores em CENTAVOS (inteiro).
+CREATE TABLE asaas_clientes (
+    asaas_id          TEXT PRIMARY KEY,                                   -- cus_...
+    empresa_id        INTEGER NOT NULL UNIQUE REFERENCES empresas(id) ON DELETE RESTRICT,
+    cpf_cnpj          TEXT,
+    removido_no_asaas INTEGER NOT NULL DEFAULT 0 CHECK (removido_no_asaas IN (0,1)),
+    payload           TEXT NOT NULL,                                      -- JSON bruto devolvido pelo Asaas
+    sincronizado_em   TEXT NOT NULL,
+    created_at        TEXT NOT NULL DEFAULT (__NOW__)
+);
+CREATE TABLE asaas_parcelamentos (
+    asaas_id                TEXT PRIMARY KEY,                             -- ins_...
+    empresa_id              INTEGER NOT NULL REFERENCES empresas(id) ON DELETE RESTRICT,
+    parcelas                INTEGER,
+    valor_parcela_centavos  INTEGER,
+    valor_total_centavos    INTEGER,
+    descricao               TEXT,
+    forma                   TEXT,
+    primeiro_vencimento     TEXT,
+    removido                INTEGER NOT NULL DEFAULT 0 CHECK (removido IN (0,1)),
+    payload                 TEXT NOT NULL,
+    sincronizado_em         TEXT NOT NULL,
+    created_by              INTEGER REFERENCES users(id),
+    created_at              TEXT NOT NULL DEFAULT (__NOW__)
+);
+CREATE INDEX asaas_parcelamentos_empresa_idx ON asaas_parcelamentos(empresa_id);
+CREATE TABLE asaas_cobrancas (
+    asaas_id                TEXT PRIMARY KEY,                             -- pay_...
+    empresa_id              INTEGER NOT NULL REFERENCES empresas(id) ON DELETE RESTRICT,
+    parcelamento_id         TEXT REFERENCES asaas_parcelamentos(asaas_id),
+    numero_parcela          INTEGER,
+    forma                   TEXT NOT NULL,                                -- BOLETO, PIX, CREDIT_CARD, UNDEFINED
+    status                  TEXT NOT NULL,                                -- PENDING, RECEIVED, CONFIRMED, OVERDUE, REFUNDED...
+    valor_centavos          INTEGER NOT NULL,
+    valor_liquido_centavos  INTEGER,
+    valor_original_centavos INTEGER,
+    vencimento              TEXT NOT NULL,
+    vencimento_original     TEXT,
+    data_emissao            TEXT,
+    data_pagamento          TEXT,
+    data_credito            TEXT,
+    descricao               TEXT,
+    referencia_externa      TEXT,
+    link_fatura             TEXT,
+    link_boleto             TEXT,
+    nosso_numero            TEXT,
+    desconto                TEXT,                                         -- JSON {value, dueDateLimitDays, type}
+    juros                   TEXT,                                         -- JSON {value}
+    multa                   TEXT,                                         -- JSON {value, type}
+    removida                INTEGER NOT NULL DEFAULT 0 CHECK (removida IN (0,1)),
+    payload                 TEXT NOT NULL,
+    sincronizado_em         TEXT NOT NULL,
+    created_by              INTEGER REFERENCES users(id),
+    created_at              TEXT NOT NULL DEFAULT (__NOW__)
+);
+CREATE INDEX asaas_cobrancas_empresa_idx ON asaas_cobrancas(empresa_id, vencimento);
+CREATE INDEX asaas_cobrancas_status_idx ON asaas_cobrancas(status);
+CREATE INDEX asaas_cobrancas_parcel_idx ON asaas_cobrancas(parcelamento_id);
+CREATE INDEX asaas_cobrancas_ref_idx ON asaas_cobrancas(referencia_externa);
+-- Histórico de alterações financeiras (criada, status, valor, vencimento, removida/restaurada), com a origem.
+CREATE TABLE asaas_cobranca_historico (
+    id                 INTEGER PRIMARY KEY AUTOINCREMENT,
+    cobranca_id        TEXT NOT NULL,
+    empresa_id         INTEGER NOT NULL,
+    origem             TEXT NOT NULL CHECK (origem IN ('webhook','sincronizacao','sistema')),
+    evento             TEXT NOT NULL,
+    status_antes       TEXT,
+    status_depois      TEXT,
+    valor_antes        INTEGER,
+    valor_depois       INTEGER,
+    vencimento_antes   TEXT,
+    vencimento_depois  TEXT,
+    usuario_id         INTEGER REFERENCES users(id),
+    created_at         TEXT NOT NULL DEFAULT (__NOW__)
+);
+CREATE INDEX asaas_historico_empresa_idx ON asaas_cobranca_historico(empresa_id, id);
+CREATE INDEX asaas_historico_cobranca_idx ON asaas_cobranca_historico(cobranca_id, id);
+-- Eventos do webhook. evento_id UNIQUE = o mesmo evento nunca é processado duas vezes.
+CREATE TABLE asaas_eventos (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    evento_id     TEXT NOT NULL UNIQUE,
+    evento        TEXT NOT NULL,
+    pagamento_id  TEXT,
+    empresa_id    INTEGER,
+    situacao      TEXT NOT NULL DEFAULT 'recebido' CHECK (situacao IN ('recebido','processado','erro','ignorado')),
+    tentativas    INTEGER NOT NULL DEFAULT 0,
+    erro          TEXT,
+    payload       TEXT NOT NULL,
+    recebido_em   TEXT NOT NULL DEFAULT (__NOW__),
+    processado_em TEXT
+);
+CREATE INDEX asaas_eventos_situacao_idx ON asaas_eventos(situacao, id);
+-- Chave de idempotência da criação de cobrança (evita cobrança duplicada em duplo clique/repetição/timeout).
+CREATE TABLE asaas_criacoes (
+    chave        TEXT PRIMARY KEY,
+    empresa_id   INTEGER NOT NULL REFERENCES empresas(id),
+    usuario_id   INTEGER NOT NULL REFERENCES users(id),
+    cobranca_id  TEXT,
+    situacao     TEXT NOT NULL CHECK (situacao IN ('criando','criada','falhou')),
+    erro         TEXT,
+    created_at   TEXT NOT NULL DEFAULT (__NOW__)
+);
+CREATE TABLE asaas_sincronizacoes (
+    id             INTEGER PRIMARY KEY AUTOINCREMENT,
+    tipo           TEXT NOT NULL,
+    origem         TEXT NOT NULL,                                          -- manual | automatica
+    situacao       TEXT NOT NULL CHECK (situacao IN ('rodando','ok','parcial','erro')),
+    usuario_id     INTEGER REFERENCES users(id),
+    resumo         TEXT,
+    erro           TEXT,
+    iniciado_em    TEXT NOT NULL DEFAULT (__NOW__),
+    finalizado_em  TEXT
+);
+-- Erros de comunicação com a API (sem chave, sem dados pessoais).
+CREATE TABLE asaas_falhas (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    operacao    TEXT NOT NULL,
+    status_http INTEGER,
+    mensagem    TEXT NOT NULL,
+    created_at  TEXT NOT NULL DEFAULT (__NOW__)
+);
+INSERT INTO schema_migrations (version) VALUES (10);
+COMMIT;
+""".replace("__NOW__", NOW)  # nosec B608 (constante do código)
+
+MIGRACOES = [(1, SCHEMA_SQL), (2, SCHEMA_V2_SQL), (3, SCHEMA_V3_SQL), (4, SCHEMA_V4_SQL), (5, SCHEMA_V5_SQL), (6, SCHEMA_V6_SQL), (7, SCHEMA_V7_SQL),
+             (8, SCHEMA_V8_SQL), (9, SCHEMA_V9_SQL), (10, SCHEMA_V10_SQL), (11, SCHEMA_V11_SQL),
+             (12, migracao_v12.migrar)]  # v12: multitenancy por sindicato (função Python; ver migracao_v12.py)
+
+
+def _backup_antes_de_migrar(drv, engine: Engine, primeira: int) -> None:
+    """Cópia consistente do banco ANTES de aplicar migrações novas (arquivo ao lado do banco, pasta backups/).
+    Se a cópia falhar, a migração NÃO roda (melhor parar do que arriscar os dados)."""
+    import sqlite3
+    from datetime import datetime
+    from pathlib import Path
+    caminho = engine.url.database
+    if engine.url.get_backend_name() != "sqlite" or not caminho or caminho == ":memory:":
+        return
+    pasta = Path(caminho).resolve().parent.parent / "backups"
+    pasta.mkdir(parents=True, exist_ok=True)
+    destino = pasta / f"pre-migracao-v{primeira}-{datetime.now().strftime('%Y%m%d-%H%M%S')}.db"
+    dst = sqlite3.connect(str(destino))
+    try:
+        drv.backup(dst)
+        ok = dst.execute("PRAGMA integrity_check").fetchone()[0]
+    finally:
+        dst.close()
+    if ok != "ok":
+        destino.unlink(missing_ok=True)
+        raise RuntimeError(f"Backup antes da migração falhou na verificação de integridade ({ok}); migração cancelada.")
 
 
 def init_db(engine: Engine) -> bool:
@@ -321,9 +603,15 @@ def init_db(engine: Engine) -> bool:
         tem = drv.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='schema_migrations'").fetchone()
         feitas = {r[0] for r in drv.execute("SELECT version FROM schema_migrations")} if tem else set()
         aplicou = False
+        pendentes = [v for v, _ in MIGRACOES if v not in feitas]
+        if feitas and pendentes:
+            _backup_antes_de_migrar(drv, engine, pendentes[0])  # banco com dados + migração pendente: copia antes de mexer
         for versao, sql in MIGRACOES:
             if versao not in feitas:
-                drv.executescript(sql)
+                if callable(sql):
+                    sql(drv)
+                else:
+                    drv.executescript(sql)
                 aplicou = True
         return aplicou
     finally:

@@ -20,13 +20,13 @@ def uid(db, nome="ana"):
 
 
 def interacao(db, empresa_id, usuario_id, tipo="ligacao", desc="Contato feito", quando="2026-10-10 15:00:00.000"):
-    db.execute(text("INSERT INTO interacoes (empresa_id, usuario_id, tipo, descricao, data_interacao) VALUES (:e, :u, :t, :d, :q)"),
+    db.execute(text("INSERT INTO interacoes (sindicato_id, empresa_id, usuario_id, tipo, descricao, data_interacao) VALUES (1, :e, :u, :t, :d, :q)"),
                {"e": empresa_id, "u": usuario_id, "t": tipo, "d": desc, "q": quando})
 
 
 @pytest.fixture
 def cli(login):
-    return login("ana", "operador")[0]
+    return login("ana", "admin")[0]
 
 
 @pytest.fixture
@@ -82,7 +82,7 @@ def test_pdf_nao_quebra_com_marcacao_nem_caracteres_estranhos_nos_dados(cli, own
 
 def test_pdf_exige_login_e_aceita_visualizador(client, login):
     assert client.get("/api/relatorios/empresas.pdf").status_code == 401
-    v = login("vera", "visualizador")[0]
+    v = login("vera", "comum")[0]
     assert v.get("/api/relatorios/empresas.pdf").status_code in (200, 404)
 
 

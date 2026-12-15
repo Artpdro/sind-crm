@@ -1,17 +1,31 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
-import { api, ApiError } from "../api";
-import { useAuth } from "../auth";
-import { GEO_STATUS, PRECISAO, TIPOS_INTERACAO, fmtCnpj, fmtData, type Empresa, type Interacao, type Opcao } from "../types";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { api, apiUpload, ApiError, baixar } from "../api";
+import { ehAdmin, podeEscrever, useAuth } from "../auth";
+import Financeiro from "../components/Financeiro";
+import RelatorioDebitos from "../components/RelatorioDebitos";
+import ReceitaBadge, { portePorExtenso } from "../components/ReceitaBadge";
+import { GEO_STATUS, PRECISAO, TIPOS_INTERACAO, fmtCnpj, fmtData, type Anexo, type Empresa, type Interacao, type Opcao } from "../types";
 
 const V = ({ v }: { v: string | number | null | undefined }) => <>{v === null || v === undefined || v === "" ? "—" : v}</>;
 
 export default function EmpresaPerfil() {
   const { id } = useParams(); const nav = useNavigate(); const { user } = useAuth();
+  const [sp, setSp] = useSearchParams(); const aba = sp.get("aba") === "financeiro" ? "financeiro" : sp.get("aba") === "debitos" ? "debitos" : "cadastro";
   const [e, setE] = useState<Empresa | null>(null); const [hist, setHist] = useState<Interacao[]>([]); const [err, setErr] = useState("");
   const [sits, setSits] = useState<Opcao[]>([]);
   const [tipo, setTipo] = useState("visita"); const [desc, setDesc] = useState(""); const [obs, setObs] = useState(""); const [sit, setSit] = useState("");
-  const escreve = user?.role !== "visualizador";
+  const escreve = podeEscrever(user); const admin = ehAdmin(user);
+  // Todo usuário logado registra visitas/observações (com foto opcional); só quem edita cadastro muda a situação da empresa.
+  const [exportandoResumo, setExportandoResumo] = useState(false);
+  async function exportarResumo() {
+    setExportandoResumo(true); setErr("");
+    try { await baixar(`/api/exportar/empresas/${id}/resumo.pdf`, `resumo-empresa-${id}.pdf`); }
+    catch (x) { setErr(x instanceof ApiError ? x.message : "Não foi possível gerar o PDF."); }
+    finally { setExportandoResumo(false); }
+  }
+  const [arqs, setArqs] = useState<File[]>([]); const [inputKey, setInputKey] = useState(0);
+  const ACEITA = "image/*,.heic,.heif,.pdf,.docx,.xlsx";
 
   const carregar = useCallback(async () => {
     try {
@@ -21,6 +35,20 @@ export default function EmpresaPerfil() {
   }, [id]);
   useEffect(() => { void carregar(); api<Opcao[]>("/api/cadastros/situacoes").then(setSits).catch(() => {}); }, [carregar]);
 
+  useEffect(() => {  // verificação na Receita na fila: atualiza sozinho até sair o resultado (por até ~3 min)
+    if (e?.receita_status !== "pendente") return;
+    let n = 0;
+    const t = setInterval(() => { if (++n > 36) clearInterval(t); else api<Empresa>(`/api/empresas/${id}`).then(setE).catch(() => {}); }, 5000);
+    return () => clearInterval(t);
+  }, [e?.receita_status, id]);
+  const [verificando, setVerificando] = useState(false); const [msgRf, setMsgRf] = useState("");
+  async function verificarReceita() {
+    setVerificando(true); setMsgRf("");
+    try { setE(await api<Empresa>(`/api/receita/empresas/${id}/verificar`, { method: "POST" })); }
+    catch (x) { setMsgRf(x instanceof ApiError ? x.message : "Falha de conexão."); }
+    finally { setVerificando(false); }
+  }
+
   useEffect(() => {  // localização na fila: atualiza sozinho até ficar pronta (por até ~3 min)
     if (e?.geocode_status !== "pendente") return;
     let n = 0;
@@ -28,12 +56,29 @@ export default function EmpresaPerfil() {
     return () => clearInterval(t);
   }, [e?.geocode_status, carregar]);
 
+  const [salvandoInt, setSalvandoInt] = useState(false); const enviando = useRef(false);  // ref: bloqueia o 2º clique antes de re-renderizar
   async function registrar(ev: FormEvent) {
-    ev.preventDefault(); setErr("");
+    ev.preventDefault(); if (enviando.current) return; enviando.current = true; setErr(""); setSalvandoInt(true);
     try {
-      await api(`/api/empresas/${id}/interacoes`, { method: "POST", body: { tipo, descricao: desc, observacoes: obs.trim() || null, situacao_resultante_id: sit ? +sit : null } });
-      setDesc(""); setObs(""); setSit(""); await carregar();
+      const nova = await api<{ id: number }>(`/api/empresas/${id}/interacoes`, { method: "POST", body: { tipo, descricao: desc, observacoes: obs.trim() || null, situacao_resultante_id: sit ? +sit : null } });
+      const falhas: string[] = [];
+      for (const f of arqs) {  // anexos são opcionais; se algum falhar, a interação já está registrada
+        try { const fd = new FormData(); fd.append("arquivo", f); await apiUpload(`/api/empresas/${id}/interacoes/${nova.id}/anexos`, fd); }
+        catch (x) { falhas.push(`${f.name}: ${(x as Error).message}`); }
+      }
+      setDesc(""); setObs(""); setSit(""); setArqs([]); setInputKey((k) => k + 1); await carregar();
+      if (falhas.length) setErr(`Interação registrada, mas não foi possível anexar: ${falhas.join(" | ")}`);
     } catch (x) { setErr(x instanceof ApiError ? x.message : "Falha de conexão."); }
+    finally { enviando.current = false; setSalvandoInt(false); }
+  }
+  async function anexarDepois(iid: number, f: File | undefined) {
+    if (!f) return; setErr("");
+    try { const fd = new FormData(); fd.append("arquivo", f); await apiUpload(`/api/empresas/${id}/interacoes/${iid}/anexos`, fd); await carregar(); }
+    catch (x) { setErr((x as Error).message); }
+  }
+  async function removerAnexo(a: Anexo) {
+    if (!confirm(`Remover o anexo "${a.nome}"?`)) return;
+    try { await api(`/api/empresas/${id}/anexos/${a.id}`, { method: "DELETE" }); await carregar(); } catch (x) { setErr((x as Error).message); }
   }
   async function excluir() {
     if (!confirm("Excluir esta empresa? O histórico de interações será preservado no banco.")) return;
@@ -60,8 +105,15 @@ export default function EmpresaPerfil() {
   return (
     <section>
       <div className="row"><h1>{e.nome}</h1>
-        <div className="row">{escreve && <Link className="btn btn-primary" to={`/empresas/${e.id}/editar`}>Editar</Link>}
-          {user?.role === "admin" && <button className="btn btn-danger" onClick={excluir}>Excluir</button>}</div></div>
+        <div className="row"><button type="button" className="btn btn-outline" disabled={exportandoResumo} onClick={() => void exportarResumo()}>{exportandoResumo ? "Gerando PDF…" : "Exportar resumo em PDF"}</button>{escreve && <Link className="btn btn-primary" to={`/empresas/${e.id}/editar`}>Editar</Link>}
+          {ehAdmin(user) && <button className="btn btn-danger" onClick={excluir}>Excluir</button>}</div></div>
+      <div className="abas" role="tablist">
+        <button role="tab" aria-selected={aba === "cadastro"} className={aba === "cadastro" ? "ativa" : ""} onClick={() => setSp({}, { replace: true })}>Cadastro</button>
+        <button role="tab" aria-selected={aba === "financeiro"} className={aba === "financeiro" ? "ativa" : ""} onClick={() => setSp({ aba: "financeiro" }, { replace: true })}>
+          Financeiro{e.asaas_vinculada ? <span className="badge" style={{ background: "#2f6b3f", marginLeft: 6 }}>{admin ? "Asaas" : "ativo"}</span> : null}</button>
+        <button role="tab" aria-selected={aba === "debitos"} className={aba === "debitos" ? "ativa" : ""} onClick={() => setSp({ aba: "debitos" }, { replace: true })}>Débitos</button>
+      </div>
+      {aba === "debitos" ? <RelatorioDebitos empresaId={e.id} /> : aba === "financeiro" ? <Financeiro empresaId={e.id} escreve={escreve} admin={admin} temCnpj={!!e.cnpj} /> : (<>
       {e.precisa_revisao && (
         <div className="card aviso-box" role="status"><h2>Precisa de revisão</h2>
           <ul>{e.motivos_revisao.map((m, i) => <li key={i}>{m}</li>)}</ul>
@@ -71,8 +123,22 @@ export default function EmpresaPerfil() {
         <article className="card"><h2>Dados da empresa</h2><dl>
           <dt>Nome Fantasia</dt><dd><V v={e.nome_fantasia} /></dd><dt>CNPJ</dt><dd>{fmtCnpj(e.cnpj)}</dd>
           <dt>Porte</dt><dd><V v={e.porte_nome} /></dd><dt>Tipo</dt><dd><V v={e.tipo_nome} /></dd>
-          <dt>Categoria</dt><dd>{e.categorias.length ? e.categorias.map((c) => c.nome).join(", ") : "—"}</dd>
+          <dt>Grupos</dt><dd>{e.categorias.length ? e.categorias.map((c) => c.nome).join(", ") : "—"}</dd>
           <dt>Situação</dt><dd>{e.situacao_nome ? <span className="badge" style={{ background: e.situacao_cor ?? "#6b7280" }}>{e.situacao_nome}</span> : "—"}</dd></dl></article>
+        <article className="card"><h2>Receita Federal</h2><dl>
+          <dt>Situação cadastral</dt><dd><ReceitaBadge e={e} /></dd>
+          {e.receita_status === "ok" && (<>
+            <dt>Porte na Receita</dt><dd><V v={portePorExtenso(e)} /></dd>
+            <dt>Data da situação</dt><dd>{e.receita_data_situacao ? e.receita_data_situacao.split("-").reverse().join("/") : "—"}</dd>
+            {e.receita_motivo && (<><dt>Motivo</dt><dd>{e.receita_motivo}</dd></>)}
+            <dt>Razão social na Receita</dt><dd><V v={e.receita_razao_social} /></dd>
+            <dt>Verificado em</dt><dd>{e.receita_consultado_em ? fmtData(e.receita_consultado_em) : "—"}{e.receita_fonte ? ` · via ${e.receita_fonte}` : ""}</dd></>)}
+          {e.receita_status === "nao_encontrado" && (<><dt>Resultado</dt><dd>O CNPJ não consta na base da Receita Federal. Confira se está correto.</dd></>)}
+          {e.receita_status === "erro" && e.receita_erro && (<><dt>Último erro</dt><dd>{e.receita_erro}</dd></>)}
+          {e.receita_status === "pendente" && (<><dt>Andamento</dt><dd>Aguardando a verificação automática (esta tela atualiza sozinha). Use “Verificar agora” para consultar na hora.</dd></>)}
+        </dl>
+          {escreve && e.cnpj && <button className="btn btn-outline" onClick={verificarReceita} disabled={verificando}>{verificando ? "Consultando…" : "Verificar agora"}</button>}
+          {msgRf && <p role="alert" className="error">{msgRf}</p>}</article>
         <article className="card"><h2>Contatos</h2><dl>
           <dt>Email</dt><dd><V v={e.email} /></dd><dt>Emails adicionais</dt><dd>{e.emails_adicionais.length ? e.emails_adicionais.join(", ") : "—"}</dd>
           <dt>Celular</dt><dd><V v={e.celular} /></dd><dt>Fone</dt><dd><V v={e.fone} /></dd></dl></article>
@@ -98,21 +164,31 @@ export default function EmpresaPerfil() {
           {e.campos?.map((c) => <p key={c.chave}><strong>{c.rotulo}:</strong> {c.valor === null ? "—" : c.valor === true ? "Sim" : c.valor === false ? "Não" : String(c.valor)}</p>)}</article>
       </div>
       <article className="card"><h2>Histórico de Interações</h2>
-        {escreve && (
+        <p className="muted">Registre aqui visitas, ligações e observações sobre a empresa. A foto ou o arquivo é opcional; para uma anotação avulsa, escolha o tipo “Observação / outro”.</p>
+        {(
           <form onSubmit={registrar} className="form-grid">
             <label>Tipo<select value={tipo} onChange={(x) => setTipo(x.target.value)}>{Object.entries(TIPOS_INTERACAO).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label>
-            <label>Situação resultante<select value={sit} onChange={(x) => setSit(x.target.value)}><option value="">Manter</option>{sits.map((s) => <option key={s.id} value={s.id}>{s.nome}</option>)}</select></label>
+            {escreve && <label>Situação resultante<select value={sit} onChange={(x) => setSit(x.target.value)}><option value="">Manter</option>{sits.map((s) => <option key={s.id} value={s.id}>{s.nome}</option>)}</select></label>}
             <label className="full">Descrição *<textarea rows={3} required maxLength={5000} value={desc} onChange={(x) => setDesc(x.target.value)} /></label>
             <label className="full">Observações<input value={obs} onChange={(x) => setObs(x.target.value)} maxLength={5000} /></label>
+            <label className="full">Foto ou arquivo (opcional) — ex.: comprovante da visita
+              <input key={inputKey} type="file" multiple accept={ACEITA} onChange={(x) => setArqs(Array.from(x.target.files ?? []))} />
+              <span className="muted">Foto, PDF, Word ou Excel, até 15 MB cada. Pode registrar sem anexar nada.</span></label>
             {err && <p role="alert" className="error full">{err}</p>}
-            <div className="full"><button className="btn btn-primary" disabled={!desc.trim()}>Registrar interação</button></div>
+            <div className="full"><button className="btn btn-primary" disabled={!desc.trim() || salvandoInt}>{salvandoInt ? "Registrando…" : "Registrar interação"}</button></div>
           </form>)}
         {hist.length === 0 ? <p className="muted">Nenhuma interação registrada.</p> : (
           <ol className="timeline">{hist.map((h) => (
             <li key={h.id}><strong>{fmtData(h.data_interacao)}</strong> · {TIPOS_INTERACAO[h.tipo]} · {h.usuario}
               <p className="pre">{h.descricao}</p>{h.observacoes && <p className="muted pre">{h.observacoes}</p>}
-              {h.situacao_resultante && <span className="badge" style={{ background: "#215d98" }}>Situação: {h.situacao_resultante}</span>}</li>))}</ol>)}
+              {h.anexos?.length > 0 && <ul className="anexos">{h.anexos.map((a) => (
+                <li key={a.id}>{a.imagem && <a href={`/api/empresas/${id}/anexos/${a.id}`} target="_blank" rel="noopener noreferrer"><img src={`/api/empresas/${id}/anexos/${a.id}`} alt={a.nome} loading="lazy" /></a>}
+                  <a href={`/api/empresas/${id}/anexos/${a.id}?baixar=1`}>{a.nome}</a> <span className="muted">({Math.max(1, Math.round(a.tamanho / 1024))} KB)</span>
+                  {admin && <button type="button" className="btn-link" onClick={() => void removerAnexo(a)}>remover</button>}</li>))}</ul>}
+              {(escreve || h.usuario === user?.username) && <label className="anexar-depois">Anexar foto/arquivo<input key={`${h.id}-${inputKey}`} type="file" accept={ACEITA} onChange={(x) => void anexarDepois(h.id, x.target.files?.[0])} /></label>}
+              {h.situacao_resultante && <span className="badge" style={{ background: "#34312c" }}>Situação: {h.situacao_resultante}</span>}</li>))}</ol>)}
       </article>
+      </>)}
     </section>
   );
 }

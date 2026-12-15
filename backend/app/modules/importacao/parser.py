@@ -1,4 +1,4 @@
-"""Leitura SEGURA de .xlsx. O arquivo é tratado como entrada não confiável:
+"""Leitura SEGURA de planilhas .xlsx e .xls (Excel 97-2003). O arquivo é tratado como entrada não confiável:
 - nunca é gravado em disco nem executado; é lido em memória;
 - a estrutura do ZIP é validada ANTES de abrir (zip bomb, path traversal, macros, vínculos externos);
 - o XML é lido com defusedxml (bloqueia 'billion laughs' / XXE);
@@ -23,6 +23,13 @@ COLUNAS = {  # cabeçalho esperado -> campo interno
 }
 
 
+# outros modelos de planilha (ex.: exportação de sistemas de cobrança): cabeçalho alternativo -> campo interno
+SINONIMOS = {"Nome": "nome", "Razão Social": "nome", "Empresa": "nome_fantasia", "CPF ou CNPJ": "cnpj", "CNPJ/CPF": "cnpj",
+             "Telefone": "fone", "Logradouro": "rua", "Endereço": "rua", "UF": "estado", "E-mail": "email"}
+OPCIONAIS = {"Grupo": "grupos", "Grupos": "grupos", "Categoria": "grupos", "Categorias": "grupos", "Porte": "porte"}
+ROTULO = {v: k for k, v in COLUNAS.items()} | {"grupos": "Grupo", "porte": "Porte"}
+
+
 class ArquivoInvalido(Exception):
     """Mensagem segura (pt-BR) que pode ser mostrada ao usuário."""
 
@@ -32,7 +39,7 @@ def _chave(texto: str) -> str:
     return re.sub(r"\s+", " ", t).strip().lower()
 
 
-_POR_CHAVE = {_chave(k): (k, v) for k, v in COLUNAS.items()}
+_POR_CHAVE = {_chave(k): (ROTULO[v], v) for k, v in (SINONIMOS | OPCIONAIS).items()} | {_chave(k): (k, v) for k, v in COLUNAS.items()}
 _SUSPEITOS = ("vbaproject.bin", "xl/embeddings/", "xl/externallinks/", "xl/activex/", "xl/ctrlprops/")
 
 
@@ -103,7 +110,7 @@ class Planilha:
         self.avisos: list[str] = []
 
 
-def ler_planilha(data: bytes) -> Planilha:
+def _linhas_xlsx(data: bytes, p: Planilha):
     validar_zip(data)
     from openpyxl import load_workbook  # importado aqui: só carrega quando há upload
     try:
@@ -111,16 +118,61 @@ def ler_planilha(data: bytes) -> Planilha:
     except Exception:
         raise ArquivoInvalido("Não foi possível ler a planilha (arquivo corrompido ou formato não suportado).")
     try:
-        p = Planilha()
         if len(wb.worksheets) > 1:
             p.avisos.append(f"A planilha tem {len(wb.worksheets)} abas; somente a primeira foi lida.")
-        ws = wb.worksheets[0]
-        it = ws.iter_rows(values_only=True)
+        yield from wb.worksheets[0].iter_rows(values_only=True)
+    finally:
+        wb.close()
+
+
+def _linhas_xls(data: bytes, p: Planilha):
+    """Excel 97-2003 (.xls, formato binário OLE2). Lido em memória com xlrd: só valores, sem macros nem fórmulas."""
+    import xlrd  # importado aqui: só carrega quando há upload
+    try:
+        wb = xlrd.open_workbook(file_contents=data, on_demand=True, formatting_info=False, logfile=io.StringIO())
+    except Exception:
+        raise ArquivoInvalido("Não foi possível ler a planilha .xls (arquivo corrompido, protegido por senha ou formato não suportado).")
+    try:
+        if wb.nsheets > 1:
+            p.avisos.append(f"A planilha tem {wb.nsheets} abas; somente a primeira foi lida.")
+        try:
+            ws = wb.sheet_by_index(0)
+        except Exception:
+            raise ArquivoInvalido("Não foi possível ler a primeira aba da planilha.")
+        if ws.nrows > MAX_LINHAS + 1:
+            raise ArquivoInvalido(f"A planilha excede o limite de {MAX_LINHAS} linhas.")
+        for r in range(ws.nrows):
+            vals = []
+            for c in ws.row(r)[:MAX_COLUNAS + 1]:
+                if c.ctype == xlrd.XL_CELL_DATE:
+                    try:
+                        vals.append(xlrd.xldate.xldate_as_datetime(c.value, wb.datemode))
+                    except Exception:
+                        vals.append(c.value)
+                elif c.ctype == xlrd.XL_CELL_BOOLEAN:
+                    vals.append(bool(c.value))
+                elif c.ctype in (xlrd.XL_CELL_EMPTY, xlrd.XL_CELL_BLANK, xlrd.XL_CELL_ERROR):
+                    vals.append(None)
+                else:
+                    vals.append(c.value)
+            yield tuple(vals)
+    finally:
+        wb.release_resources()
+
+
+def eh_xls(data: bytes) -> bool:
+    return data.startswith(b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1")  # assinatura OLE2 (Excel 97-2003)
+
+
+def ler_planilha(data: bytes) -> Planilha:
+    p = Planilha()
+    it = _linhas_xls(data, p) if eh_xls(data) else _linhas_xlsx(data, p)
+    try:
         try:
             cab = next(it)
         except StopIteration:
             raise ArquivoInvalido("A planilha está vazia.")
-        if len(cab) > MAX_COLUNAS:
+        if len([h for h in cab if h is not None]) > MAX_COLUNAS or len(cab) > MAX_COLUNAS * 4:
             raise ArquivoInvalido(f"A planilha tem colunas demais (máximo {MAX_COLUNAS}).")
         mapa: dict[int, str] = {}
         for idx, h in enumerate(cab):
@@ -130,7 +182,7 @@ def ler_planilha(data: bytes) -> Planilha:
             if not achado:
                 p.cabecalhos_ignorados.append(str(h)[:60])
             elif achado[1] in mapa.values():
-                raise ArquivoInvalido(f"Cabeçalho repetido: {achado[0]}.")
+                raise ArquivoInvalido(f"Cabeçalho repetido: {achado[0]} (a coluna '{str(h)[:40]}' também corresponde a ele).")
             else:
                 mapa[idx] = achado[1]
         faltando = [k for k, v in COLUNAS.items() if v not in mapa.values()]
@@ -153,4 +205,4 @@ def ler_planilha(data: bytes) -> Planilha:
             raise ArquivoInvalido("A planilha não tem nenhuma linha de dados.")
         return p
     finally:
-        wb.close()
+        it.close()
