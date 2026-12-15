@@ -93,7 +93,7 @@ async def lifespan(_app):
 
 app = FastAPI(
     lifespan=lifespan,
-    title="Tavares de Melo — Gestão de Empresas",
+    title="Sindnorte PE — Gestão de Empresas",
     docs_url=None if settings.is_production else "/api/docs",
     redoc_url=None,
     openapi_url=None if settings.is_production else "/api/openapi.json",

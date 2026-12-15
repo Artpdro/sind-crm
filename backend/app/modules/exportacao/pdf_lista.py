@@ -24,14 +24,14 @@ def gerar(*, titulo: str, criterios: list[tuple[str, str]], empresas: list[dict]
         canvas.saveState()
         canvas.setFont("Helvetica", 7)
         canvas.setFillColor(colors.HexColor("#555555"))
-        canvas.drawString(12 * mm, 8 * mm, limpar(f"Tavares de Melo Advogados Associados{base._sind(sindicato)} · {titulo} · gerado em {agora} por {usuario}"))
+        canvas.drawString(12 * mm, 8 * mm, limpar(f"Sindnorte PE{base._sind(sindicato)} · {titulo} · gerado em {agora} por {usuario}"))
         canvas.drawRightString(PAG[0] - 12 * mm, 8 * mm, f"Página {doc.page}")
         canvas.setStrokeColor(DOURADO); canvas.setLineWidth(1.2)
         canvas.line(12 * mm, PAG[1] - 10 * mm, PAG[0] - 12 * mm, PAG[1] - 10 * mm)
         canvas.restoreState()
 
     doc = SimpleDocTemplate(buf, pagesize=PAG, leftMargin=12 * mm, rightMargin=12 * mm, topMargin=14 * mm, bottomMargin=13 * mm,
-                            title=limpar(titulo), author="Tavares de Melo Advogados Associados", subject="Lista de empresas")
+                            title=limpar(titulo), author="Sindnorte PE", subject="Lista de empresas")
     antes = base.LARGURA
     base.LARGURA = LARG
     try:
@@ -42,7 +42,7 @@ def gerar(*, titulo: str, criterios: list[tuple[str, str]], empresas: list[dict]
     if not criterios:
         crit.append([Paragraph("Nenhum filtro", st["s"]), Paragraph("Todas as empresas.", st["s"])])
     t = Table(crit, colWidths=[45 * mm, LARG - 45 * mm])
-    t.setStyle(TableStyle([("SPAN", (0, 0), (1, 0)), ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#efe8da")), ("GRID", (0, 0), (-1, -1), 0.3, colors.HexColor("#ddd4c2")),
+    t.setStyle(TableStyle([("SPAN", (0, 0), (1, 0)), ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#e4edf6")), ("GRID", (0, 0), (-1, -1), 0.3, colors.HexColor("#cbd8e5")),
                            ("TOPPADDING", (0, 0), (-1, -1), 2), ("BOTTOMPADDING", (0, 0), (-1, -1), 2)]))
     el += [t, Spacer(1, 5)]
     aviso = f" (exibindo as primeiras {len(empresas)})" if total > len(empresas) else ""
@@ -72,8 +72,8 @@ def gerar(*, titulo: str, criterios: list[tuple[str, str]], empresas: list[dict]
                        Paragraph("<br/>".join(det) or "—", st["s"])])
     larg = [8 * mm, 52 * mm, 30 * mm, 42 * mm, 50 * mm, 22 * mm, 26 * mm]
     tab = Table(linhas, colWidths=larg + [LARG - sum(larg)], repeatRows=1)
-    tab.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, 0), PRINCIPAL), ("VALIGN", (0, 0), (-1, -1), "TOP"), ("GRID", (0, 0), (-1, -1), 0.3, colors.HexColor("#ddd4c2")),
-                             ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#f8f5ee")]),
+    tab.setStyle(TableStyle([("BACKGROUND", (0, 0), (-1, 0), PRINCIPAL), ("VALIGN", (0, 0), (-1, -1), "TOP"), ("GRID", (0, 0), (-1, -1), 0.3, colors.HexColor("#cbd8e5")),
+                             ("ROWBACKGROUNDS", (0, 1), (-1, -1), [colors.white, colors.HexColor("#eff4f9")]),
                              ("TOPPADDING", (0, 0), (-1, -1), 3), ("BOTTOMPADDING", (0, 0), (-1, -1), 3), ("LEFTPADDING", (0, 0), (-1, -1), 3), ("RIGHTPADDING", (0, 0), (-1, -1), 3)]))
     el.append(tab)
     doc.build(el, onFirstPage=rodape, onLaterPages=rodape)

@@ -11,9 +11,9 @@ from openpyxl.utils import get_column_letter
 
 from app.modules.asaas.situacao import ROTULO as FIN_ROTULO
 
-GRAFITE, DOURADO, MARFIM = "22211F", "B89558", "F8F5EE"
+AZUL, DOURADO, GELO = "215D98", "C29549", "EFF4F9"
 COR_FIN = {"em_debito": "F6D5D0", "a_vencer": "F5E6C4", "em_dia": "D8EBDD", "sem_vinculo": "E6E3DE"}
-BORDA = Side(style="thin", color="DDD4C2")
+BORDA = Side(style="thin", color="CBD8E5")
 _ILEGAIS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f]")
 
 
@@ -58,9 +58,9 @@ def gerar(*, titulo: str, criterios: list[tuple[str, str]], empresas: list[dict]
     wb = Workbook()
     ws = wb.active
     ws.title = "Empresas"
-    cab_fill = PatternFill("solid", fgColor=GRAFITE)
+    cab_fill = PatternFill("solid", fgColor=AZUL)
     ws.sheet_properties.tabColor = DOURADO
-    _txt(ws, 1, 1, "Tavares de Melo Advogados Associados").font = Font(bold=True, size=14, color=GRAFITE)
+    _txt(ws, 1, 1, "Sindnorte PE").font = Font(bold=True, size=14, color=AZUL)
     _txt(ws, 2, 1, f"{titulo} — gerado em {agora} por {usuario} — {len(empresas)} empresa(s)").font = Font(italic=True, color="555555")
     if sindicato:
         _txt(ws, 3, 1, f"Sindicato: {sindicato}").font = Font(color="555555")
@@ -88,7 +88,7 @@ def gerar(*, titulo: str, criterios: list[tuple[str, str]], empresas: list[dict]
                 c.fill = PatternFill("solid", fgColor=COR_FIN[e["situacao_financeira"]])
                 c.font = Font(bold=True)
             elif r % 2 == 0:
-                c.fill = PatternFill("solid", fgColor=MARFIM)
+                c.fill = PatternFill("solid", fgColor=GELO)
     fim = linha0 + len(empresas)
     ws.freeze_panes = ws.cell(row=linha0 + 1, column=2)
     ws.auto_filter.ref = f"A{linha0}:{get_column_letter(len(COLUNAS))}{max(fim, linha0 + 1)}"
