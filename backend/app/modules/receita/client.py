@@ -170,7 +170,7 @@ class ConsultaReceita:
         self.cache_segundos = cache_segundos
         self._abrir = abrir or urllib.request.build_opener(_SemRedirect).open
         self._clock = relogio
-        # cache por CNPJ da situação cadastral na Receita: dado PÚBLICO (mesma resposta para qualquer sindicato), sem sindicato na chave de propósito
+        # cache por CNPJ da situação cadastral na Receita: dado PÚBLICO
         self._cache: dict[str, Situacao] = {}
         self._lock = threading.Lock()
 

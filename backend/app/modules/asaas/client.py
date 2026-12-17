@@ -1,7 +1,7 @@
 """Cliente da API v3 do Asaas (https://docs.asaas.com). Toda comunicação financeira passa por aqui, no BACKEND.
 
 Proteções:
-- a chave (uma por sindicato, cifrada em asaas_contas) só existe no servidor e só vai no cabeçalho `access_token`; nunca é devolvida nem registrada;
+- a chave (cifrada em asaas_contas) só existe no servidor e só vai no cabeçalho `access_token`; nunca é devolvida nem registrada;
 - URL base FIXA por ambiente (sandbox/produção); identificadores validados antes de entrar no caminho (sem SSRF);
 - timeout, resposta limitada em tamanho, SEM seguir redirecionamentos, User-Agent identificado (exigido pelo Asaas);
 - repetição automática (com espera crescente e respeito ao Retry-After) só para operações seguras (GET/PUT/DELETE);
@@ -28,7 +28,7 @@ HOST_DOC = re.compile(r"^(?:[a-z0-9-]+\.)*asaas\.com$")  # links de boleto/fatur
 
 
 class AsaasNaoConfigurado(Exception):
-    """O sindicato não tem conta Asaas ativa (ou a chave não pôde ser aberta)."""
+    """O sistema não tem conta Asaas ativa (ou a chave não pôde ser aberta)."""
 
 
 class AsaasIndisponivel(Exception):
@@ -228,36 +228,28 @@ class AsaasClient:
         return status, cab, corpo
 
 
-# ───────── um cliente por sindicato ─────────
-_cache: dict[int, tuple[str, AsaasClient]] = {}  # sindicato_id -> (impressão digital, cliente)
+# ───────── o cliente da conta única do sistema ─────────
+_cache: tuple[str, AsaasClient] | None = None  # (impressão digital da credencial, cliente)
 _cache_trava = threading.Lock()
-_forcados: dict[int, AsaasClient] = {}  # só testes
-_forcado_todos: AsaasClient | None = None  # só testes
-_transporte_teste: Transporte | None = None  # só testes: transporte usado ao montar clientes a partir da conta do banco
+_forcado: AsaasClient | None = None  # só testes
+_transporte_teste: Transporte | None = None  # só testes: transporte usado ao montar o cliente a partir da conta do banco
 
 
-def usar(cliente: AsaasClient | None, sindicato_id: int | None = None) -> None:
-    """Para testes: injeta um cliente (ex.: Asaas simulado) para UM sindicato, ou para todos se `sindicato_id` for None.
-    `usar(None)` limpa tudo; `usar(None, sid)` limpa só aquele sindicato."""
-    global _forcado_todos
-    if sindicato_id is None:
-        _forcado_todos = cliente
-        if cliente is None:
-            _forcados.clear()
-            with _cache_trava:
-                _cache.clear()
-    elif cliente is None:
-        _forcados.pop(sindicato_id, None)
-    else:
-        _forcados[sindicato_id] = cliente
+def usar(cliente: AsaasClient | None) -> None:
+    """Para testes: injeta um cliente (ex.: Asaas simulado). `usar(None)` limpa a injeção e o cache."""
+    global _forcado, _cache
+    _forcado = cliente
+    if cliente is None:
+        with _cache_trava:
+            _cache = None
 
 
 def usar_transporte(transporte: Transporte | None) -> None:
     """Para testes: troca só o transporte HTTP; as credenciais continuam vindo (cifradas) de asaas_contas."""
-    global _transporte_teste
+    global _transporte_teste, _cache
     _transporte_teste = transporte
     with _cache_trava:
-        _cache.clear()
+        _cache = None
 
 
 def novo_cliente(api_key: str, ambiente: str) -> AsaasClient:
@@ -271,45 +263,41 @@ def _impressao(api_key_cifrada: str, ambiente: str) -> str:
     return hashlib.sha256(f"{ambiente}|{api_key_cifrada}".encode()).hexdigest()
 
 
-def _conta_ativa(sindicato_id: int, db=None):
+def _conta_ativa(db=None):
     """Credencial cifrada da conta ativa. Dentro de uma requisição passe a conexão dela (`db`): cada conexão abre transação de
     escrita (BEGIN IMMEDIATE), então uma segunda conexão ficaria travada."""
     from sqlalchemy import text
 
     from app.db import get_engine
-    q = text("SELECT c.api_key_cifrada, c.ambiente FROM asaas_contas c JOIN sindicatos s ON s.id = c.sindicato_id "
-             "WHERE c.sindicato_id = :s AND c.ativa = 1 AND s.ativo = 1")
+    q = text("SELECT api_key_cifrada, ambiente FROM asaas_contas WHERE id = 1 AND ativa = 1")
     if db is not None:
-        return db.execute(q, {"s": sindicato_id}).first()
+        return db.execute(q).first()
     with get_engine().connect() as conn:
-        return conn.execute(q, {"s": sindicato_id}).first()
+        return conn.execute(q).first()
 
 
-def get_asaas(sindicato_id: int, db=None) -> AsaasClient:
-    """Cliente da conta Asaas DO SINDICATO. A chave só é decifrada ao (re)criar o cliente, nunca a cada chamada."""
-    if sindicato_id in _forcados:
-        return _forcados[sindicato_id]
-    if _forcado_todos is not None:
-        return _forcado_todos
-    conta = _conta_ativa(sindicato_id, db)
+def get_asaas(db=None) -> AsaasClient:
+    """Cliente da conta Asaas do sindicato. A chave só é decifrada ao (re)criar o cliente, nunca a cada chamada."""
+    global _cache
+    if _forcado is not None:
+        return _forcado
+    conta = _conta_ativa(db)
     if not conta:
-        raise AsaasNaoConfigurado("Este sindicato ainda não tem conta do Asaas ativa. Peça ao superadministrador para configurá-la.")
+        raise AsaasNaoConfigurado("A conta do Asaas ainda não está configurada. Peça ao superadministrador para configurá-la.")
     marca = _impressao(conta.api_key_cifrada, conta.ambiente)
     with _cache_trava:
-        hit = _cache.get(sindicato_id)
-        if hit and hit[0] == marca:
-            return hit[1]
-    from app.modules.sindicatos import contas
+        if _cache and _cache[0] == marca:
+            return _cache[1]
     from app.security import crypto
     try:
-        chave = crypto.decifrar(conta.api_key_cifrada, contas.ctx_api_key(sindicato_id))
+        chave = crypto.decifrar(conta.api_key_cifrada, crypto.CTX_ASAAS_API_KEY)
     except crypto.SegredoIndisponivel as e:
-        raise AsaasNaoConfigurado("Não foi possível abrir a chave do Asaas deste sindicato (APP_SECRET_KEY). Cadastre a chave de novo.") from e
+        raise AsaasNaoConfigurado("Não foi possível abrir a chave do Asaas (APP_SECRET_KEY). Cadastre a chave de novo.") from e
     novo = novo_cliente(chave, conta.ambiente)
     with _cache_trava:
-        _cache[sindicato_id] = (marca, novo)
+        _cache = (marca, novo)
     return novo
 
 
-def configurado(sindicato_id: int, db=None) -> bool:
-    return sindicato_id in _forcados or _forcado_todos is not None or _conta_ativa(sindicato_id, db) is not None
+def configurado(db=None) -> bool:
+    return _forcado is not None or _conta_ativa(db) is not None

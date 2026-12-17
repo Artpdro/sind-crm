@@ -19,9 +19,9 @@ from app.textutil import sem_acento
 BRASIL = (-34.0, 6.0, -74.0, -28.0)  # sul, norte, oeste, leste (caixa do Brasil)
 CACHE_DIAS = 180      # resultado encontrado
 CACHE_NEG_DIAS = 7    # 'não encontrado' expira logo: o mapa do OSM melhora e o usuário pode corrigir o endereço
-# ESTADO_SERVICO e NUMERO: saúde do serviço externo / taxa de acerto desta instância (nenhum dado de empresa nem de sindicato):
-# globais legítimos. O cache geocode_cache (chave = consulta de endereço, valor = coordenada) e o CNEFE (IBGE) são dados PÚBLICOS
-# de endereço, sem sindicato: compartilhá-los economiza consultas ao serviço externo e não vaza cadastro de ninguém.
+# ESTADO_SERVICO e NUMERO: saúde do serviço externo / taxa de acerto desta instância (nenhum dado de empresa).
+# O cache geocode_cache (chave = consulta de endereço, valor = coordenada) e o CNEFE (IBGE) são dados PÚBLICOS de endereço:
+# guardá-los economiza consultas ao serviço externo e não expõe cadastro de ninguém.
 ESTADO_SERVICO = {"ultimo_erro": None, "ultimo_erro_em": None, "ultimo_ok_em": None, "consultas": 0}  # para o painel de diagnóstico
 # Aprendizado: se a busca "com número" quase nunca acha, ela só gasta tempo (1 s por consulta). Conta tentativas/acertos desde que o processo iniciou.
 NUMERO = {"tentativas": 0, "acertos": 0, "puladas": 0}
@@ -218,9 +218,9 @@ def buscar_melhor(db: Connection | None, geo: Nominatim, e: dict) -> tuple[dict 
 COLS = "id, rua, numero, numero_base, bairro, cidade, estado, cep, latitude, longitude, geocode_status, geocode_desatualizada, geocode_precisao, version"
 
 
-def carregar(db: Connection, sid: int, empresa_id: int) -> dict | None:
-    r = db.execute(text(f"SELECT {COLS} FROM empresas WHERE id = :i AND sindicato_id = :sid AND deleted_at IS NULL"),  # nosec B608
-                   {"i": empresa_id, "sid": sid}).mappings().first()
+def carregar(db: Connection, empresa_id: int) -> dict | None:
+    r = db.execute(text(f"SELECT {COLS} FROM empresas WHERE id = :i AND deleted_at IS NULL"),  # nosec B608
+                   {"i": empresa_id}).mappings().first()
     db.commit()
     return dict(r) if r else None
 
@@ -233,9 +233,9 @@ def motivo_nao_encontrada(e: dict, tentativas: list[dict]) -> str:
     return f"O serviço não encontrou este endereço ({len(tentativas)} tentativa(s))."
 
 
-def processar_empresa(db: Connection, sid: int, geo: Nominatim, empresa_id: int) -> str:
+def processar_empresa(db: Connection, geo: Nominatim, empresa_id: int) -> str:
     """Geocodifica UMA empresa e grava o resultado. Retorna: localizado | revisao | nao_encontrado | pulada | indisponivel."""
-    e = carregar(db, sid, empresa_id)
+    e = carregar(db, empresa_id)
     if not e:
         return "pulada"
     usado = endereco_usado(e)
@@ -248,21 +248,21 @@ def processar_empresa(db: Connection, sid: int, geo: Nominatim, empresa_id: int)
         if achado:
             achado["fonte"] = "osm"
     tinha_coord = e["latitude"] is not None
-    atual = carregar(db, sid, empresa_id)  # o endereço pode ter sido editado durante a consulta
+    atual = carregar(db, empresa_id)  # o endereço pode ter sido editado durante a consulta
     if not atual or endereco_usado(atual) != usado:
         return "pulada"
     if achado:
         status, obs = (achado["status"], achado["obs"]) if achado.get("fonte") == "cnefe" else classificar(achado, e)
         db.execute(text("UPDATE empresas SET latitude=:la, longitude=:lo, geocode_status=:s, geocode_endereco_usado=:u, geocoded_at=:now, "
-                        "geocode_desatualizada=0, geocode_precisao=:p, geocode_fonte=:f, geocode_erro=:m, geocode_tentativas=geocode_tentativas+1 WHERE id=:i AND sindicato_id=:sid"),
-                   {"sid": sid, "la": achado["lat"], "lo": achado["lon"], "s": status, "u": usado, "now": timeutil.now(), "p": achado["precisao"],
+                        "geocode_desatualizada=0, geocode_precisao=:p, geocode_fonte=:f, geocode_erro=:m, geocode_tentativas=geocode_tentativas+1 WHERE id=:i"),
+                   {"la": achado["lat"], "lo": achado["lon"], "s": status, "u": usado, "now": timeutil.now(), "p": achado["precisao"],
                     "f": achado.get("fonte", "osm"), "m": obs, "i": empresa_id})
         db.commit()
         return status
     # Não achou: se já havia coordenada, ela é PRESERVADA (só vira "revisão"); senão fica "não encontrado".
     motivo = motivo_nao_encontrada(e, [t for t in tentativas if not t.get("pulada")])
-    db.execute(text("UPDATE empresas SET geocode_status=:s, geocode_endereco_usado=:u, geocode_erro=:m, geocode_tentativas=geocode_tentativas+1 WHERE id=:i AND sindicato_id=:sid"),
-               {"sid": sid, "s": "revisao" if tinha_coord else "nao_encontrado", "u": usado, "m": motivo, "i": empresa_id})
+    db.execute(text("UPDATE empresas SET geocode_status=:s, geocode_endereco_usado=:u, geocode_erro=:m, geocode_tentativas=geocode_tentativas+1 WHERE id=:i"),
+               {"s": "revisao" if tinha_coord else "nao_encontrado", "u": usado, "m": motivo, "i": empresa_id})
     db.commit()
     return "revisao" if tinha_coord else "nao_encontrado"
 
@@ -280,18 +280,17 @@ def liberar(db: Connection, holder: str) -> None:
     db.commit()
 
 
-def pendentes(db: Connection, sid: int | None, limite: int, apos_id: int = 0, retentar_falhas: bool = False) -> list[tuple[int, int]]:
-    """Fila de (empresa_id, sindicato_id). `sid` None = todos os sindicatos: SÓ a thread automática e o script de terminal
-    (operador do servidor); as rotas sempre passam o sindicato do contexto. Quem processa a linha usa o sindicato dela."""
+def pendentes(db: Connection, limite: int, apos_id: int = 0, retentar_falhas: bool = False) -> list[int]:
+    """Fila de ids de empresas a geocodificar."""
     rows = db.execute(text(
-        "SELECT id, sindicato_id FROM empresas WHERE deleted_at IS NULL AND id > :a AND (:sid IS NULL OR sindicato_id = :sid) "
+        "SELECT id FROM empresas WHERE deleted_at IS NULL AND id > :a "
         "AND (geocode_status = 'pendente' OR (:r = 1 AND geocode_status = 'nao_encontrado')) ORDER BY id LIMIT :l"),
-        {"a": apos_id, "r": int(retentar_falhas), "l": limite, "sid": sid}).all()
+        {"a": apos_id, "r": int(retentar_falhas), "l": limite}).all()
     db.commit()
-    return [(r[0], r[1]) for r in rows]
+    return [r[0] for r in rows]
 
 
-def processar_lote(db: Connection, sid: int | None, geo: Nominatim, limite: int, holder: str | None = None, retentar_falhas: bool = False,
+def processar_lote(db: Connection, geo: Nominatim, limite: int, holder: str | None = None, retentar_falhas: bool = False,
                    max_erros_seguidos: int = 3, apos_id: int = 0, ao_progredir=None) -> dict:
     holder = holder or f"lote-{uuid.uuid4().hex[:8]}"
     if not adquirir(db, holder):
@@ -299,11 +298,11 @@ def processar_lote(db: Connection, sid: int | None, geo: Nominatim, limite: int,
     cont = {"localizado": 0, "revisao": 0, "nao_encontrado": 0, "pulada": 0, "indisponivel": 0}
     seguidos, ultimo = 0, apos_id
     try:
-        for eid, esid in pendentes(db, sid, limite, apos_id, retentar_falhas):
+        for eid in pendentes(db, limite, apos_id, retentar_falhas):
             adquirir(db, holder)  # renova a trava
             if retentar_falhas:
-                esquecer_negativos(db, carregar(db, esid, eid))
-            r = processar_empresa(db, esid, geo, eid)
+                esquecer_negativos(db, carregar(db, eid))
+            r = processar_empresa(db, geo, eid)
             cont[r] += 1
             ultimo = eid
             seguidos = seguidos + 1 if r == "indisponivel" else 0
@@ -318,12 +317,10 @@ def processar_lote(db: Connection, sid: int | None, geo: Nominatim, limite: int,
     return cont
 
 
-def resumo(db: Connection, sid: int | None) -> dict:
-    """Contagens do sindicato (sid None = todos: só o script de terminal)."""
-    por = dict(db.execute(text("SELECT geocode_status, count(*) FROM empresas WHERE deleted_at IS NULL AND (:sid IS NULL OR sindicato_id = :sid) GROUP BY 1"),
-                          {"sid": sid}).all())
-    desat = db.execute(text("SELECT count(*) FROM empresas WHERE deleted_at IS NULL AND geocode_desatualizada = 1 AND (:sid IS NULL OR sindicato_id = :sid)"),
-                       {"sid": sid}).scalar_one()
+def resumo(db: Connection) -> dict:
+    """Contagens da geocodificação das empresas."""
+    por = dict(db.execute(text("SELECT geocode_status, count(*) FROM empresas WHERE deleted_at IS NULL GROUP BY 1")).all())
+    desat = db.execute(text("SELECT count(*) FROM empresas WHERE deleted_at IS NULL AND geocode_desatualizada = 1")).scalar_one()
     s = get_settings()
     from app.modules.geocoding.auto import auto
     pend = por.get("pendente", 0)
@@ -345,14 +342,14 @@ ESCOPOS = {
 }
 
 
-def reprocessar(db: Connection, sid: int | None, escopo: str) -> int:
+def reprocessar(db: Connection, escopo: str) -> int:
     """Devolve empresas à fila para serem tentadas de novo com o motor atual. As coordenadas existentes são preservadas
     até haver outras válidas; correções MANUAIS nunca são refeitas."""
     where = ESCOPOS[escopo]  # chave validada pelo chamador (lista fixa)
     n = db.execute(text("UPDATE empresas SET geocode_status = 'pendente', geocode_tentativas = 0, geocode_erro = NULL, "  # nosec B608
                         "geocode_desatualizada = CASE WHEN latitude IS NOT NULL THEN 1 ELSE geocode_desatualizada END "
-                        "WHERE deleted_at IS NULL AND (:sid IS NULL OR sindicato_id = :sid) AND " + where), {"sid": sid}).rowcount
-    # cache público de endereços (sem sindicato): limpar os "não encontrado" só força novas consultas, não expõe nada
+                        "WHERE deleted_at IS NULL AND " + where)).rowcount
+    # cache público de endereços: limpar os "não encontrado" só força novas consultas, não expõe nada
     db.execute(text("DELETE FROM geocode_cache WHERE encontrado = 0"))
     db.commit()
     return n
@@ -375,9 +372,9 @@ def testar_conexao(geo: Nominatim) -> dict:
     return {"ok": True, "mensagem": "O serviço de geocodificação respondeu normalmente.", "ms": ms, "resultados": len(resp.itens)}
 
 
-def diagnostico(db: Connection, sid: int | None) -> dict:
-    base = "FROM empresas WHERE deleted_at IS NULL AND (:sid IS NULL OR sindicato_id = :sid)"
-    p = {"sid": sid}
+def diagnostico(db: Connection) -> dict:
+    base = "FROM empresas WHERE deleted_at IS NULL"
+    p: dict = {}
     por_fonte = dict(db.execute(text("SELECT COALESCE(geocode_fonte, 'sem coordenada'), count(*) " + base + " AND latitude IS NOT NULL GROUP BY 1"), p).all())  # nosec B608
     por_prec = dict(db.execute(text("SELECT COALESCE(geocode_precisao, 'sem coordenada'), count(*) " + base + " AND latitude IS NOT NULL GROUP BY 1"), p).all())  # nosec B608
     motivos = [{"status": a, "motivo": b, "quantidade": c} for a, b, c in db.execute(text(
@@ -387,4 +384,4 @@ def diagnostico(db: Connection, sid: int | None) -> dict:
         "SELECT id, rua, numero, bairro, cidade, cep, geocode_erro AS motivo " + base + " AND geocode_status = 'nao_encontrado' ORDER BY id LIMIT 15"), p).mappings()]  # nosec B608
     db.commit()
     return {"por_fonte": por_fonte, "por_precisao": por_prec, "motivos": motivos, "sem_rua_ou_cidade": sem_dado, "exemplos_nao_encontradas": exemplos,
-            "resumo": resumo(db, sid)}
+            "resumo": resumo(db)}

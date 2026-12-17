@@ -17,7 +17,7 @@ def _setup(asaas, login, owner_engine, papel="admin"):
     c, h = login("chefe", role=papel) if papel else (None, None)
     cli = asaas.add_cliente("Padaria Teste LTDA", cnpj(50))
     with owner_engine.connect() as db:
-        svc.sync_clientes(db, 1, asaas.cliente())
+        svc.sync_clientes(db, asaas.cliente())
         eid = db.execute(text("SELECT id FROM empresas")).scalar_one()
     return c, h, eid, cli
 
@@ -72,7 +72,7 @@ def test_sincronizacao_completa_percorre_todas_as_paginas_de_cobrancas(asaas, lo
     outro = asaas.add_cliente("CPF Pessoa", "12345678909")
     asaas.add_cobranca(outro["id"])
     with owner_engine.connect() as db:
-        r = svc.sync_cobrancas(db, 1, asaas.cliente())
+        r = svc.sync_cobrancas(db, asaas.cliente())
         assert r["total_asaas"] == 206 and r["criadas"] == 205 and r["sem_cliente_local"] == 1
 
 
@@ -133,7 +133,7 @@ def test_validacoes_antes_de_chamar_o_asaas(asaas, login, owner_engine):
 def test_empresa_nao_vinculada_nao_gera_boleto(asaas, login, owner_engine):
     c, h = login("chefe", role="admin")
     with owner_engine.begin() as db:
-        eid = db.execute(text("INSERT INTO empresas (sindicato_id, nome, cnpj) VALUES (1, 'Solta', :c) RETURNING id"), {"c": cnpj(60)}).scalar_one()
+        eid = db.execute(text("INSERT INTO empresas (nome, cnpj) VALUES ('Solta', :c) RETURNING id"), {"c": cnpj(60)}).scalar_one()
     r, _ = _nova(c, h, eid)
     assert r.status_code == 409 and "Enviar ao Asaas" in r.json()["detail"] and not asaas.cobrancas
 
@@ -259,7 +259,7 @@ def _wh(c, corpo, token=TOKEN):
 
 
 def test_webhook_exige_token_correto(asaas, login, owner_engine, monkeypatch, client):
-    gravar_conta(owner_engine, 1, token=TOKEN)
+    gravar_conta(owner_engine, token=TOKEN)
     c, h, eid, cli = _setup(asaas, login, owner_engine)
     p = asaas.add_cobranca(cli["id"])
     ev = asaas.evento("PAYMENT_CREATED", p["id"])
@@ -274,12 +274,12 @@ def test_webhook_exige_token_correto(asaas, login, owner_engine, monkeypatch, cl
 def test_webhook_sem_token_configurado_e_recusado(asaas, client, owner_engine):
     corpo = {"id": "e1", "event": "PAYMENT_CREATED"}
     assert client.post("/api/asaas/webhook", json=corpo, headers={"asaas-access-token": ""}).status_code == 503  # nenhuma conta
-    gravar_conta(owner_engine, 1)  # conta sem token de webhook
+    gravar_conta(owner_engine)  # conta sem token de webhook
     assert client.post("/api/asaas/webhook", json=corpo, headers={"asaas-access-token": ""}).status_code == 503
 
 
 def test_webhook_atualiza_cobranca_e_historico(asaas, login, owner_engine, monkeypatch, client):
-    gravar_conta(owner_engine, 1, token=TOKEN)
+    gravar_conta(owner_engine, token=TOKEN)
     c, h, eid, cli = _setup(asaas, login, owner_engine)
     p = asaas.add_cobranca(cli["id"], 100.0)
     assert _wh(client, asaas.evento("PAYMENT_CREATED", p["id"])).json()["situacao"] == "processado"
@@ -292,7 +292,7 @@ def test_webhook_atualiza_cobranca_e_historico(asaas, login, owner_engine, monke
 
 
 def test_evento_repetido_nao_e_processado_duas_vezes(asaas, login, owner_engine, monkeypatch, client):
-    gravar_conta(owner_engine, 1, token=TOKEN)
+    gravar_conta(owner_engine, token=TOKEN)
     c, h, eid, cli = _setup(asaas, login, owner_engine)
     p = asaas.add_cobranca(cli["id"])
     ev = asaas.evento("PAYMENT_CREATED", p["id"], "evt_fixo_1")
@@ -305,7 +305,7 @@ def test_evento_repetido_nao_e_processado_duas_vezes(asaas, login, owner_engine,
 
 
 def test_todos_os_eventos_de_pagamento(asaas, login, owner_engine, monkeypatch, client):
-    gravar_conta(owner_engine, 1, token=TOKEN)
+    gravar_conta(owner_engine, token=TOKEN)
     c, h, eid, cli = _setup(asaas, login, owner_engine)
     p = asaas.add_cobranca(cli["id"], 100.0)
     pid = p["id"]
@@ -338,7 +338,7 @@ def test_todos_os_eventos_de_pagamento(asaas, login, owner_engine, monkeypatch, 
 
 
 def test_evento_de_cliente_desconhecido_importa_o_cliente_pela_api(asaas, login, owner_engine, monkeypatch, client):
-    gravar_conta(owner_engine, 1, token=TOKEN)
+    gravar_conta(owner_engine, token=TOKEN)
     login("chefe", role="admin")
     novo = asaas.add_cliente("Criado Fora", cnpj(70))
     p = asaas.add_cobranca(novo["id"], 77.0)
@@ -349,7 +349,7 @@ def test_evento_de_cliente_desconhecido_importa_o_cliente_pela_api(asaas, login,
 
 
 def test_evento_de_cliente_cpf_e_ignorado_sem_erro(asaas, login, owner_engine, monkeypatch, client):
-    gravar_conta(owner_engine, 1, token=TOKEN)
+    gravar_conta(owner_engine, token=TOKEN)
     pessoa = asaas.add_cliente("Pessoa", "12345678909")
     p = asaas.add_cobranca(pessoa["id"])
     assert _wh(client, asaas.evento("PAYMENT_CREATED", p["id"])).json()["situacao"] == "ignorado"
@@ -358,7 +358,7 @@ def test_evento_de_cliente_cpf_e_ignorado_sem_erro(asaas, login, owner_engine, m
 
 
 def test_evento_que_falha_fica_salvo_e_e_reprocessado(asaas, login, owner_engine, monkeypatch, client):
-    gravar_conta(owner_engine, 1, token=TOKEN)
+    gravar_conta(owner_engine, token=TOKEN)
     login("chefe", role="admin")
     novo = asaas.add_cliente("Criado Fora", cnpj(71))
     p = asaas.add_cobranca(novo["id"])
@@ -367,13 +367,13 @@ def test_evento_que_falha_fica_salvo_e_e_reprocessado(asaas, login, owner_engine
     assert r.status_code == 200 and r.json()["situacao"] == "erro"  # o Asaas recebe 200: a fila dele não pausa
     with owner_engine.connect() as db:
         assert db.execute(text("SELECT situacao, tentativas FROM asaas_eventos")).one() == ("erro", 1)
-        assert svc.reprocessar_eventos_com_erro(db, 1, asaas.cliente()) == 1
+        assert svc.reprocessar_eventos_com_erro(db, asaas.cliente()) == 1
         assert db.execute(text("SELECT situacao FROM asaas_eventos")).scalar_one() == "processado"
         assert db.execute(text("SELECT count(*) FROM asaas_cobrancas")).scalar_one() == 1
 
 
 def test_evento_invalido_e_tipo_desconhecido(asaas, monkeypatch, client, owner_engine):
-    gravar_conta(owner_engine, 1, token=TOKEN)
+    gravar_conta(owner_engine, token=TOKEN)
     assert _wh(client, {"sem": "id"}).status_code == 400
     assert client.post("/api/asaas/webhook", content=b"nao e json", headers={"asaas-access-token": TOKEN}).status_code == 400
     assert client.post("/api/asaas/webhook", content=b"[1,2]", headers={"asaas-access-token": TOKEN}).status_code == 400
@@ -384,14 +384,13 @@ def test_evento_invalido_e_tipo_desconhecido(asaas, monkeypatch, client, owner_e
 # ───────── webhook: registro no Asaas ─────────
 def test_registrar_webhook_exige_configuracao_e_cria_depois_atualiza(asaas, login, owner_engine, monkeypatch):
     from app.config import get_settings
-    from app.modules.sindicatos import contas
     from app.security import crypto
     c, h = login("chefe", role="admin")
-    assert c.post("/api/asaas/webhook/registrar", headers=h).status_code == 404  # o sindicato ainda não tem conta
-    wid = gravar_conta(owner_engine, 1)
+    assert c.post("/api/asaas/webhook/registrar", headers=h).status_code == 404  # ainda não há conta cadastrada
+    wid = gravar_conta(owner_engine)
     assert c.post("/api/asaas/webhook/registrar", headers=h).status_code == 422  # sem e-mail de contato
     with owner_engine.begin() as db:
-        db.execute(text("UPDATE asaas_contas SET webhook_email = 'fin@exemplo.com' WHERE sindicato_id = 1"))
+        db.execute(text("UPDATE asaas_contas SET webhook_email = 'fin@exemplo.com' WHERE id = 1"))
     assert c.post("/api/asaas/webhook/registrar", headers=h).status_code == 422  # FRONTEND_BASE_URL de teste não é https
     monkeypatch.setattr(get_settings(), "frontend_base_url", "https://crm.exemplo.com")
     r = c.post("/api/asaas/webhook/registrar", headers=h)
@@ -399,7 +398,7 @@ def test_registrar_webhook_exige_configuracao_e_cria_depois_atualiza(asaas, logi
     w = asaas.webhooks[0]
     assert w["sendType"] == "SEQUENTIALLY" and "PAYMENT_RECEIVED" in w["events"] and w["url"] == f"https://crm.exemplo.com/api/asaas/webhook/{wid}"
     with owner_engine.connect() as db:
-        guardado = crypto.decifrar(db.execute(text("SELECT webhook_token_cifrado FROM asaas_contas WHERE sindicato_id = 1")).scalar_one(), contas.ctx_webhook_token(1))
+        guardado = crypto.decifrar(db.execute(text("SELECT webhook_token_cifrado FROM asaas_contas WHERE id = 1")).scalar_one(), crypto.CTX_ASAAS_WEBHOOK_TOKEN)
     assert w["authToken"] == guardado and len(guardado) >= 32
     r2 = c.post("/api/asaas/webhook/registrar", headers=h)
     assert r2.json()["atualizado"] is True and len(asaas.webhooks) == 1
@@ -413,29 +412,29 @@ def test_conferencia_automatica_atualiza_sem_webhook(asaas, login, owner_engine)
     p = asaas.add_cobranca(cli["id"])
     novo = asaas.add_cliente("Cliente Novo", cnpj(80))
     asaas.add_cobranca(novo["id"])
-    rid = svc.executar_sincronizacao(owner_engine, 1, asaas.cliente(), "completa", "automatica")
+    rid = svc.executar_sincronizacao(owner_engine, asaas.cliente(), "completa", "automatica")
     with owner_engine.connect() as db:
         s = db.execute(text("SELECT situacao, origem, resumo FROM asaas_sincronizacoes WHERE id = :i"), {"i": rid}).one()
         assert s[0] == "ok" and s[1] == "automatica"
         assert db.execute(text("SELECT count(*) FROM asaas_cobrancas")).scalar_one() == 2
         assert db.execute(text("SELECT count(*) FROM empresas")).scalar_one() == 2
     asaas.pagar(p["id"])
-    svc.executar_sincronizacao(owner_engine, 1, asaas.cliente(), "completa", "automatica")
+    svc.executar_sincronizacao(owner_engine, asaas.cliente(), "completa", "automatica")
     assert c.get(f"/api/asaas/empresas/{eid}/financeiro").json()["cobrancas"][0]["status"] == "RECEIVED"
 
 
 def test_so_uma_sincronizacao_por_vez(asaas, owner_engine):
-    assert svc._trava(1).acquire(blocking=False)
+    assert svc._TRAVA.acquire(blocking=False)
     try:
-        assert svc.executar_sincronizacao(owner_engine, 1, asaas.cliente()) is None
+        assert svc.executar_sincronizacao(owner_engine, asaas.cliente()) is None
     finally:
-        svc._trava(1).release()
+        svc._TRAVA.release()
 
 
 def test_falha_na_api_no_meio_da_sincronizacao_vira_parcial_ou_erro(asaas, owner_engine):
     asaas.add_cliente("A", cnpj(90))
     asaas.falhas = [401]
-    rid = svc.executar_sincronizacao(owner_engine, 1, asaas.cliente())
+    rid = svc.executar_sincronizacao(owner_engine, asaas.cliente())
     with owner_engine.connect() as db:
         s = db.execute(text("SELECT situacao, erro FROM asaas_sincronizacoes WHERE id = :i"), {"i": rid}).one()
         assert s[0] == "erro" and s[1]

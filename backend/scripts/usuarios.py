@@ -52,22 +52,20 @@ def criar(perfil: str | None = None) -> None:
     nome = _perguntar("  Nome completo (opcional): ", obrigatorio=False)
     email = _perguntar("  E-mail (opcional, usado para recuperar a senha): ", obrigatorio=False)
     if not perfil:
-        print("  Perfis: 1) Superadministrador (todos os sindicatos)  2) Administrador (acesso total a UM sindicato)\n"
-              "          3) Usuário Comum (só consulta, filtros, exportações e relatórios de UM sindicato)")
+        print("  Perfis: 1) Superadministrador (acesso total, configurações e gestão de administradores)\n"
+              "          2) Administrador (gestão operacional e de usuários comuns)\n"
+              "          3) Usuário Comum (consulta, filtros, exportações, relatórios e registro de visitas)")
         while True:
             op = _perguntar("  Perfil [1/2/3]: ")
             if op in ("1", "2", "3"):
                 perfil = PERFIS[int(op) - 1]
                 break
             print("  Escolha 1, 2 ou 3.")
-    sindicato = None
-    if perfil != "superadmin":
-        sindicato = _perguntar("  Sindicato (identificador, ex.: sindinorte): ").lower()
     trocar = perfil != "superadmin" and _sim("  Exigir que o usuário troque a senha no primeiro acesso?")
     senha = _senha(u)
     try:
-        criar_usuario(u, senha, perfil, email, nome, trocar_senha=trocar, sindicato=sindicato)
-        print(f"\n  Usuário '{u}' criado com perfil {perfil}" + (f" no sindicato {sindicato}." if sindicato else "."))
+        criar_usuario(u, senha, perfil, email, nome, trocar_senha=trocar)
+        print(f"\n  Usuário '{u}' criado com perfil {perfil}.")
     except ErroUsuario as e:
         print("\n  Não foi possível criar: " + str(e))
 
@@ -97,7 +95,7 @@ def primeiro_admin() -> None:
     if tem_admin_ativo():
         return
     print("=" * 70)
-    print("  PRIMEIRO ACESSO: crie o SUPERADMINISTRADOR do sistema (ele cadastra os sindicatos).")
+    print("  PRIMEIRO ACESSO: crie o SUPERADMINISTRADOR do sistema (ele configura o sistema e cria os demais usuários).")
     print("=" * 70)
     while not tem_admin_ativo():
         criar("superadmin")

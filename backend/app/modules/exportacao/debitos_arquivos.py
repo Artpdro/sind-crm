@@ -42,14 +42,14 @@ def _linhas(rel: dict) -> list[list]:
     return [[i["descricao"] or "—", i["valor_centavos"], i["vencimento"], i["data_pagamento"], i["situacao"], i["forma"], i["numero_parcela"]] for i in rel["itens"]]
 
 
-def gerar_pdf(*, empresa: dict, rel: dict, usuario: str, agora: str, sindicato: str | None = None) -> bytes:
+def gerar_pdf(*, empresa: dict, rel: dict, usuario: str, agora: str) -> bytes:
     st = base._estilos()
     buf = io.BytesIO()
 
     def rodape(canvas, doc):
         canvas.saveState()
         canvas.setFont("Helvetica", 7); canvas.setFillColor(colors.HexColor("#555555"))
-        canvas.drawString(15 * mm, 9 * mm, limpar(f"Sindnorte PE{base._sind(sindicato)} · Relatório de Débitos · emitido em {agora} por {usuario}"))
+        canvas.drawString(15 * mm, 9 * mm, limpar(f"Sindnorte PE · Relatório de Débitos · emitido em {agora} por {usuario}"))
         canvas.drawRightString(A4[0] - 15 * mm, 9 * mm, f"Página {doc.page}")
         canvas.setStrokeColor(PDF_DOURADO); canvas.setLineWidth(1.2)
         canvas.line(15 * mm, A4[1] - 12 * mm, A4[0] - 15 * mm, A4[1] - 12 * mm)
@@ -58,7 +58,7 @@ def gerar_pdf(*, empresa: dict, rel: dict, usuario: str, agora: str, sindicato: 
     doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=15 * mm, rightMargin=15 * mm, topMargin=17 * mm, bottomMargin=15 * mm,
                             title=limpar(f"Relatório de Débitos — {empresa['nome']}"), author="Sindnorte PE", subject="Relatório de Débitos")
     larg = A4[0] - 30 * mm
-    el: list = base._cabecalho("Relatório de Débitos", agora, usuario, st, sindicato)
+    el: list = base._cabecalho("Relatório de Débitos", agora, usuario, st)
     cnpj = _fmt_cnpj(empresa.get("cnpj"))
     el.append(Paragraph(f"<b>{esc(empresa['nome'])}</b>" + (f" — CNPJ {esc(cnpj)}" if cnpj else ""), st["h2"]))
     el.append(Paragraph(" · ".join(f"<b>{esc(k)}:</b> {esc(v)}" for k, v in _filtros_texto(rel)), st["s"]))
@@ -90,7 +90,7 @@ def gerar_pdf(*, empresa: dict, rel: dict, usuario: str, agora: str, sindicato: 
     return buf.getvalue()
 
 
-def gerar_xlsx(*, empresa: dict, rel: dict, usuario: str, agora: str, sindicato: str | None = None) -> bytes:
+def gerar_xlsx(*, empresa: dict, rel: dict, usuario: str, agora: str) -> bytes:
     wb = Workbook()
     ws = wb.active
     ws.title = "Débitos"
@@ -126,7 +126,7 @@ def gerar_xlsx(*, empresa: dict, rel: dict, usuario: str, agora: str, sindicato:
     r2.column_dimensions["A"].width, r2.column_dimensions["B"].width = 30, 48
     _txt(r2, 1, 1, "Resumo do Relatório de Débitos").font = Font(bold=True, size=13)
     res = rel["resumo"]
-    dados: list[tuple[str, object]] = [("Empresa", empresa["nome"]), ("CNPJ", _fmt_cnpj(empresa.get("cnpj"))), ("Sindicato", sindicato or ""), ("Gerado em", agora),
+    dados: list[tuple[str, object]] = [("Empresa", empresa["nome"]), ("CNPJ", _fmt_cnpj(empresa.get("cnpj"))), ("Gerado em", agora),
                                        ("Gerado por", usuario), ("", ""), *_filtros_texto(rel), ("", ""),
                                        ("Total de débitos", res["total_debitos_centavos"] / 100), ("Total pago", res["total_pago_centavos"] / 100),
                                        ("Saldo pendente", res["saldo_pendente_centavos"] / 100), ("Vencidos (quantidade)", res["vencidos_qtd"]),

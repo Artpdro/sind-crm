@@ -60,12 +60,12 @@ class VerificacaoAutomatica:
         feitas = 0
         with get_engine().connect() as db:
             lista = svc.pendentes(db, LOTE)
-            for i, (eid, sid, cnpj) in enumerate(lista):
+            for i, (eid, cnpj) in enumerate(lista):
                 if self._parar.is_set():
                     break
                 if i and cnpj:
                     esperar(self.intervalo_consulta)
-                r = svc.verificar(db, sid, consulta, eid, cnpj)
+                r = svc.verificar(db, consulta, eid, cnpj)
                 db.commit()
                 if r == "indisponivel":
                     self.espera_extra = ESPERA_SERVICO_FORA

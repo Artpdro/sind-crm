@@ -33,7 +33,7 @@ def test_migra_perfis_preserva_dados_sessoes_e_vinculos(tmp_path):
     assert con.execute("SELECT created_by FROM empresas WHERE nome='Padaria X'").fetchone()[0] == 2
     assert con.execute("PRAGMA foreign_key_check").fetchall() == []
     assert con.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
-    assert [r[0] for r in con.execute("SELECT version FROM schema_migrations ORDER BY version")][-1] == 12
+    assert [r[0] for r in con.execute("SELECT version FROM schema_migrations ORDER BY version")][-1] == 13
     assert con.execute("SELECT full_name FROM users WHERE username='oper'").fetchone()[0] == "Op"
     # a CHECK nova recusa os perfis antigos, e o trigger de updated_at foi recriado
     for ruim in ("operador", "visualizador", "root"):

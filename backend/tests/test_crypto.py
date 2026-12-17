@@ -27,7 +27,7 @@ def test_nonce_aleatorio_mesmo_texto_gera_cifras_diferentes():
     assert crypto.cifrar("x", "ctx") != crypto.cifrar("x", "ctx")
 
 
-def test_contexto_errado_nao_abre():  # valor copiado para outro sindicato/coluna não decifra
+def test_contexto_errado_nao_abre():  # valor copiado para outra coluna não decifra
     c = crypto.cifrar("segredo", "asaas:1:api_key")
     with pytest.raises(SegredoIndisponivel):
         crypto.decifrar(c, "asaas:2:api_key")

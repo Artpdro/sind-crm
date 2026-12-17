@@ -12,7 +12,7 @@ from tests.asaas_fake import CHAVE, FakeAsaas, cnpj, gravar_conta, segredo_app  
 
 def _sync(owner_engine, fake, uid=None):
     with owner_engine.connect() as db:
-        return svc.sync_clientes(db, 1, fake.cliente(), uid)
+        return svc.sync_clientes(db, fake.cliente(), uid)
 
 
 def _empresas(owner_engine):
@@ -109,7 +109,7 @@ def test_importa_todos_os_clientes_sem_duplicar(owner_engine):
 def test_casa_empresa_existente_por_cnpj_e_asaas_vence_campos_preenchidos(owner_engine):
     doc = cnpj(7)
     with owner_engine.begin() as db:
-        db.execute(text("INSERT INTO empresas (sindicato_id, nome, cnpj, email, rua, bairro, informacoes_adicionais) VALUES (1, 'Nome Antigo', :c, 'antigo@x.com', 'Rua Velha', 'Centro', 'nota interna')"), {"c": doc})
+        db.execute(text("INSERT INTO empresas (nome, cnpj, email, rua, bairro, informacoes_adicionais) VALUES ('Nome Antigo', :c, 'antigo@x.com', 'Rua Velha', 'Centro', 'nota interna')"), {"c": doc})
     f = FakeAsaas()
     f.add_cliente("Nome Novo LTDA", doc, email="novo@x.com", address="Rua Nova", addressNumber="10", province=None)
     r = _sync(owner_engine, f)
@@ -139,7 +139,7 @@ def test_ignora_cpf_sem_documento_cnpj_invalido_e_duplicado(owner_engine):
 def test_empresa_excluida_localmente_nao_e_recriada(owner_engine):
     doc = cnpj(9)
     with owner_engine.begin() as db:
-        db.execute(text("INSERT INTO empresas (sindicato_id, nome, cnpj, deleted_at) VALUES (1, 'Apagada', :c, '2026-01-01T00:00:00')"), {"c": doc})
+        db.execute(text("INSERT INTO empresas (nome, cnpj, deleted_at) VALUES ('Apagada', :c, '2026-01-01T00:00:00')"), {"c": doc})
     f = FakeAsaas()
     f.add_cliente("Apagada", doc)
     r = _sync(owner_engine, f)
@@ -176,13 +176,13 @@ def test_sincronizacao_falha_no_meio_nao_perde_o_que_ja_veio(owner_engine):
     f.falhas = ["ok", 503, 503, 503]  # 1ª página normal; a 2ª fica indisponível
     with owner_engine.connect() as db:
         with pytest.raises(ac.AsaasIndisponivel):
-            svc.sync_clientes(db, 1, f.cliente())
+            svc.sync_clientes(db, f.cliente())
         assert db.execute(text("SELECT count(*) FROM empresas")).scalar_one() == 100  # a 1ª página foi gravada
 
 
 # ───────── enviar empresa / editar vinculada ─────────
 def _empresa(owner_engine, nome="Padaria", doc=None, **kw):
-    cols = {"sindicato_id": 1, "nome": nome, "cnpj": doc or cnpj(21), **kw}
+    cols = {"nome": nome, "cnpj": doc or cnpj(21), **kw}
     with owner_engine.begin() as db:
         return db.execute(text(f"INSERT INTO empresas ({', '.join(cols)}) VALUES ({', '.join(':' + k for k in cols)}) RETURNING id"), cols).scalar_one()  # nosec
 
@@ -210,7 +210,7 @@ def test_enviar_vincula_cliente_que_ja_existe_no_asaas_pelo_cnpj(asaas, login, o
 def test_enviar_exige_cnpj(asaas, login, owner_engine):
     c, h = login("chefe", role="admin")
     with owner_engine.begin() as db:
-        eid = db.execute(text("INSERT INTO empresas (sindicato_id, nome) VALUES (1, 'Sem CNPJ') RETURNING id")).scalar_one()
+        eid = db.execute(text("INSERT INTO empresas (nome) VALUES ('Sem CNPJ') RETURNING id")).scalar_one()
     assert c.post(f"/api/asaas/empresas/{eid}/enviar", headers=h).status_code == 422
 
 
@@ -267,11 +267,11 @@ def test_sem_chave_configurada_a_api_responde_503_claro(login, owner_engine):
     r = c.post(f"/api/asaas/empresas/{eid}/enviar", headers=h)
     assert r.status_code == 503 and "conta do Asaas" in r.json()["detail"]
     s = c.get("/api/asaas/status").json()
-    assert s["configurado"] is False and s["ambiente"] is None  # sem conta cadastrada no sindicato
+    assert s["configurado"] is False and s["ambiente"] is None  # sem conta cadastrada
 
 
 def test_chave_nunca_aparece_em_nenhuma_resposta(asaas, login, owner_engine):
-    gravar_conta(owner_engine, 1, CHAVE)
+    gravar_conta(owner_engine, CHAVE)
     c, h = login("chefe", role="admin")
     eid = _empresa(owner_engine)
     corpos = [c.get("/api/asaas/status").text, c.post(f"/api/asaas/empresas/{eid}/enviar", headers=h).text,

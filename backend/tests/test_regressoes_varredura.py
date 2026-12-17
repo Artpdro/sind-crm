@@ -53,7 +53,7 @@ def test_empresa_sem_cnpj_ja_nasce_sem_cnpj_na_receita(login, owner_engine):
     e = c.post("/api/empresas", json={"nome": "SEM CNPJ"}, headers=h).json()
     assert e["receita_status"] == "sem_cnpj"
     with owner_engine.begin() as db:
-        db.execute(text("INSERT INTO empresas (sindicato_id, nome) VALUES (1, 'IMPORTADA SEM CNPJ')"))
+        db.execute(text("INSERT INTO empresas (nome) VALUES ('IMPORTADA SEM CNPJ')"))
         assert db.execute(text("SELECT receita_status FROM empresas WHERE nome = 'IMPORTADA SEM CNPJ'")).scalar_one() == "sem_cnpj"
     com = c.post("/api/empresas", json={"nome": "COM", "cnpj": "11222333000181"}, headers=h).json()
     assert com["receita_status"] == "pendente"

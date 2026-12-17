@@ -28,12 +28,11 @@ def record(
     entity_type: str | None = None,
     entity_id: int | None = None,
     details: dict | None = None,
-    sindicato_id: int | None = None,  # None = evento global (fora de qualquer sindicato)
 ) -> None:
     db.execute(
         text(
-            "INSERT INTO audit_log (occurred_at, user_id, username, action, entity_type, entity_id, ip, details, sindicato_id) "
-            "VALUES (:now, :uid, :un, :a, :et, :eid, :ip, :d, :sid)"
+            "INSERT INTO audit_log (occurred_at, user_id, username, action, entity_type, entity_id, ip, details) "
+            "VALUES (:now, :uid, :un, :a, :et, :eid, :ip, :d)"
         ),
         {
             "now": timeutil.now(),
@@ -44,6 +43,5 @@ def record(
             "eid": entity_id,
             "ip": client_ip(request) if request else None,
             "d": json.dumps(_scrub(details or {}), default=str),
-            "sid": sindicato_id,
         },
     )

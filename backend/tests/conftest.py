@@ -40,30 +40,9 @@ def _banco_novo(tmp_path):
         raise OSError("testes não acessam a internet")
     _rc._instancia = _rc.ConsultaReceita(abrir=_sem_internet)  # testes que precisam trocam por um servidor falso
     init_db(get_engine())
-    # Sindicato padrão dos testes (id 1) com os cadastros-padrão: equivale ao "Sindinorte" de produção.
-    with get_engine().begin() as c:
-        _novo_sindicato(c, "Sindicato Teste")
     yield
     get_engine().dispose()
     get_engine.cache_clear()
-
-
-def _novo_sindicato(c, nome: str) -> int:
-    import re
-    from app.seed import semear_cadastros
-    slug = re.sub(r"[^a-z0-9]+", "-", nome.lower()).strip("-")
-    sid = c.execute(text("INSERT INTO sindicatos (nome, slug) VALUES (:n, :s) RETURNING id"), {"n": nome, "s": slug}).scalar_one()
-    semear_cadastros(c, sid)
-    return sid
-
-
-@pytest.fixture
-def make_sindicato():
-    """Cria outro sindicato (com os cadastros-padrão). Retorna o id."""
-    def _make(nome="Sindicato Outro"):
-        with get_engine().begin() as c:
-            return _novo_sindicato(c, nome)
-    return _make
 
 
 @pytest.fixture
@@ -81,14 +60,12 @@ def client():
 
 @pytest.fixture
 def make_user():
-    def _make(username="ana", role="admin", password=PASSWORD, email=None, must_change=False, active=True, sindicato_id=1):
-        # superadmin não pertence a sindicato; admin/comum pertencem ao sindicato 1 (o padrão dos testes) se nada for dito
-        sid = None if role == "superadmin" else sindicato_id
+    def _make(username="ana", role="admin", password=PASSWORD, email=None, must_change=False, active=True):
         with get_engine().begin() as c:
             return c.execute(
-                text("INSERT INTO users (username, email, role, sindicato_id, password_hash, must_change_password, is_active) "
-                     "VALUES (:u, :e, :r, :s, :h, :m, :a) RETURNING id"),
-                {"u": username, "e": email, "r": role, "s": sid, "h": hash_password(password), "m": int(must_change), "a": int(active)},
+                text("INSERT INTO users (username, email, role, password_hash, must_change_password, is_active) "
+                     "VALUES (:u, :e, :r, :h, :m, :a) RETURNING id"),
+                {"u": username, "e": email, "r": role, "h": hash_password(password), "m": int(must_change), "a": int(active)},
             ).scalar_one()
     return _make
 

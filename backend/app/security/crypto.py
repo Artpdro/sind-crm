@@ -2,7 +2,7 @@
 
 A chave mestra vem de APP_SECRET_KEY (.env). Dela deriva-se, com HKDF, a chave de 256 bits; cada valor usa um
 nonce aleatório novo e a "etiqueta" de contexto (aad) amarra o texto cifrado ao seu uso: um valor copiado de
-outra coluna/sindicato não decifra. Formato gravado: "v1." + base64url(nonce || cifra+tag).
+outra coluna não decifra. Formato gravado: "v1." + base64url(nonce || cifra+tag).
 Nada aqui registra, imprime ou devolve a chave em claro além do retorno de `decifrar`."""
 import base64
 import os
@@ -16,6 +16,10 @@ from app.config import get_settings
 
 _PREFIXO = "v1."
 _INFO = b"sindnorte/asaas-credenciais/v1"
+
+# Contextos (aad) da conta única do Asaas: amarram cada valor cifrado ao seu uso.
+CTX_ASAAS_API_KEY = "asaas:api_key"
+CTX_ASAAS_WEBHOOK_TOKEN = "asaas:webhook_token"
 
 
 class SegredoIndisponivel(RuntimeError):

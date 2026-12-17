@@ -1,8 +1,7 @@
-"""Conferência AUTOMÁTICA com o Asaas em segundo plano: percorre TODAS as contas ativas (uma por sindicato), uma de cada vez,
-baixando clientes e cobranças pela API e reprocessando eventos de webhook que falharam. É o que mantém os boletos atualizados
-mesmo quando o servidor não é alcançável pelo Asaas. Cada conta tem o seu intervalo (`sync_auto_minutos`, 0 = desligado) e uma
-conta com problema (chave inválida, Asaas fora do ar) NUNCA impede as demais: o erro fica em asaas_falhas do sindicato e em
-asaas_contas.ultimo_erro, sem a chave."""
+"""Conferência AUTOMÁTICA com o Asaas em segundo plano: baixa clientes e cobranças pela API e reprocessa eventos de webhook
+que falharam. É o que mantém os boletos atualizados mesmo quando o servidor não é alcançável pelo Asaas. O intervalo é o da conta
+(`sync_auto_minutos`, 0 = desligado). Uma falha (chave inválida, Asaas fora do ar) NUNCA derruba a thread: o erro fica em
+asaas_falhas e em asaas_contas.ultimo_erro, sem a chave."""
 import logging
 import threading
 import time
@@ -11,8 +10,8 @@ from sqlalchemy import text
 
 from app.db import get_engine
 from app.modules.asaas import client as ac
+from app.modules.asaas import conta as contas
 from app.modules.asaas import service as svc
-from app.modules.sindicatos import contas
 
 log = logging.getLogger("asaas")
 MINIMO_MINUTOS = 5  # a cadência do laço nunca é menor que isso
@@ -22,7 +21,7 @@ class ConferenciaAutomatica:
     def __init__(self):
         self._parar = threading.Event()
         self._thread: threading.Thread | None = None
-        self._ultima: dict[int, float] = {}  # sindicato_id -> instante (monotônico) da última conferência
+        self._ultima: float | None = None  # instante (monotônico) da última conferência
 
     @property
     def ativo(self) -> bool:
@@ -42,62 +41,60 @@ class ConferenciaAutomatica:
         self._thread = None
 
     @staticmethod
-    def _contas_ativas(engine) -> list[tuple[int, int]]:
+    def _minutos(engine) -> int | None:
+        """Intervalo configurado da conta ativa (None = sem conta ativa ou conferência desligada)."""
         with engine.connect() as db:
-            return [(r[0], r[1]) for r in db.execute(text(
-                "SELECT c.sindicato_id, c.sync_auto_minutos FROM asaas_contas c JOIN sindicatos s ON s.id = c.sindicato_id "
-                "WHERE c.ativa = 1 AND s.ativo = 1 AND c.sync_auto_minutos > 0 ORDER BY c.sindicato_id"))]
+            m = db.execute(text("SELECT sync_auto_minutos FROM asaas_contas WHERE id = 1 AND ativa = 1")).scalar_one_or_none()
+        return m if m and m > 0 else None
 
     def intervalo_segundos(self, engine=None) -> float:
-        """Cadência do laço: o MENOR intervalo configurado entre as contas (com piso de 5 min); sem contas, confere a cada 5 min."""
-        mins = [m for _, m in self._contas_ativas(engine or get_engine())]
-        return max(min(mins) if mins else MINIMO_MINUTOS, MINIMO_MINUTOS) * 60.0
+        """Cadência do laço: o intervalo da conta (com piso de 5 min); sem conta, confere a cada 5 min."""
+        m = self._minutos(engine or get_engine())
+        return max(m or MINIMO_MINUTOS, MINIMO_MINUTOS) * 60.0
 
-    def rodar_uma_vez(self, engine=None, forcar: bool = False) -> dict[int, str]:
-        """Uma passada por todas as contas ativas, em sequência. Devolve {sindicato_id: 'ok'|'erro'|'ocupada'} das que rodaram."""
+    def rodar_uma_vez(self, engine=None, forcar: bool = False) -> str | None:
+        """Uma passada. Devolve 'ok' | 'erro' | 'ocupada', ou None se não havia o que rodar (sem conta ativa, desligada ou fora do prazo)."""
         engine = engine or get_engine()
-        resultado: dict[int, str] = {}
-        for sid, minutos in self._contas_ativas(engine):
-            if self._parar.is_set():
-                break
-            agora = time.monotonic()
-            if not forcar and sid in self._ultima and agora - self._ultima[sid] < minutos * 60:
-                continue
-            self._ultima[sid] = agora
-            resultado[sid] = self._conta(engine, sid)
-        return resultado
+        minutos = self._minutos(engine)
+        if minutos is None or self._parar.is_set():
+            return None
+        agora = time.monotonic()
+        if not forcar and self._ultima is not None and agora - self._ultima < minutos * 60:
+            return None
+        self._ultima = agora
+        return self._conta(engine)
 
-    def _conta(self, engine, sid: int) -> str:
-        """Confere UMA conta; qualquer falha fica registrada nela e não sobe."""
+    def _conta(self, engine) -> str:
+        """Confere a conta; qualquer falha fica registrada nela e não sobe."""
         erro: str | None = None
         try:
-            cli = ac.get_asaas(sid)
-            rid = svc.executar_sincronizacao(engine, sid, cli, "completa", "automatica", None)
+            cli = ac.get_asaas()
+            rid = svc.executar_sincronizacao(engine, cli, "completa", "automatica", None)
             if rid is None:
                 return "ocupada"
             with engine.connect() as db:
-                r = db.execute(text("SELECT situacao, erro FROM asaas_sincronizacoes WHERE id = :i AND sindicato_id = :s"), {"i": rid, "s": sid}).first()
+                r = db.execute(text("SELECT situacao, erro FROM asaas_sincronizacoes WHERE id = :i"), {"i": rid}).first()
             if r and r[0] in ("erro", "parcial"):
                 erro = r[1] or "falha na conferência automática"
         except ac.AsaasNaoConfigurado as e:
             erro = str(e)
-            self._registrar_falha(engine, sid, e)
+            self._registrar_falha(engine, e)
         except Exception as e:  # nosec B110 - a thread nunca morre; o erro vai para o log (sem detalhes que possam conter segredo)
-            log.exception("falha na conferência automática com o Asaas (sindicato %s)", sid)
+            log.exception("falha na conferência automática com o Asaas")
             erro = f"Falha inesperada ({type(e).__name__})."
-            self._registrar_falha(engine, sid, Exception(erro))
+            self._registrar_falha(engine, Exception(erro))
         try:
             with engine.begin() as db:
-                contas.marcar_validacao(db, sid, erro)
+                contas.marcar_validacao(db, erro)
         except Exception:  # nosec B110
-            log.exception("não foi possível gravar o resultado da conferência (sindicato %s)", sid)
+            log.exception("não foi possível gravar o resultado da conferência")
         return "erro" if erro else "ok"
 
     @staticmethod
-    def _registrar_falha(engine, sid: int, e: Exception) -> None:
+    def _registrar_falha(engine, e: Exception) -> None:
         try:
             with engine.connect() as db:
-                svc.falha(db, sid, "sync_automatica", e)
+                svc.falha(db, "sync_automatica", e)
         except Exception:  # nosec B110
             pass
 

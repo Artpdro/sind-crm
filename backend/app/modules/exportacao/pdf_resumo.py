@@ -30,14 +30,14 @@ def _tabela(linhas, larguras, st, cabecalho=True):
 
 
 def gerar(*, e: dict, fin: dict, cobrancas: list[dict], historico: list[dict], interacoes: list[dict], n_interacoes: int, totais_fin: dict,
-          usuario: str, agora: str, sindicato: str | None = None) -> bytes:
+          usuario: str, agora: str) -> bytes:
     st = base._estilos()
     buf = io.BytesIO()
 
     def rodape(canvas, doc):
         canvas.saveState()
         canvas.setFont("Helvetica", 7); canvas.setFillColor(colors.HexColor("#555555"))
-        canvas.drawString(15 * mm, 9 * mm, limpar(f"Sindnorte PE{base._sind(sindicato)} · Resumo da empresa · emitido em {agora} por {usuario}"))
+        canvas.drawString(15 * mm, 9 * mm, limpar(f"Sindnorte PE · Resumo da empresa · emitido em {agora} por {usuario}"))
         canvas.drawRightString(A4[0] - 15 * mm, 9 * mm, f"Página {doc.page}")
         canvas.setStrokeColor(DOURADO); canvas.setLineWidth(1.2)
         canvas.line(15 * mm, A4[1] - 12 * mm, A4[0] - 15 * mm, A4[1] - 12 * mm)
@@ -45,7 +45,7 @@ def gerar(*, e: dict, fin: dict, cobrancas: list[dict], historico: list[dict], i
 
     doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=15 * mm, rightMargin=15 * mm, topMargin=17 * mm, bottomMargin=15 * mm,
                             title=limpar(f"Resumo — {e['nome']}"), author="Sindnorte PE", subject="Resumo da empresa")
-    el: list = base._cabecalho("Resumo da empresa", agora, usuario, st, sindicato)
+    el: list = base._cabecalho("Resumo da empresa", agora, usuario, st)
     s = fin["situacao_financeira"]
     el.append(Paragraph(f"<b>{esc(e['nome'])}</b>" + (f" — {esc(e['nome_fantasia'])}" if e.get("nome_fantasia") else ""), st["h2"]))
     el.append(Paragraph(f"CNPJ {esc(cnpj_fmt(e.get('cnpj'))) or 'não informado'} · Situação financeira: "

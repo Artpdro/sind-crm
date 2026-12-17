@@ -38,8 +38,7 @@ Deve mostrar `ok` e as contagens esperadas.
 - Cache de mapas (`data/tiles`): refaz sozinho.
 
 
-## Multi-sindicato: o que muda no backup
+## Chave mestre e migração: o que muda no backup
 
-- **Um banco, vários sindicatos.** O backup leva todos juntos; restaurar devolve todos juntos. Não existe restauração de um sindicato só.
 - **`APP_SECRET_KEY` fica FORA do backup.** As chaves do Asaas estão no banco **cifradas**; quem tiver só o backup não consegue lê-las. Guarde o `APP_SECRET_KEY` separado (cofre de senhas e uma cópia impressa em local seguro). Se restaurar o banco num servidor novo, coloque o **mesmo** `APP_SECRET_KEY` no `.env`; com outro, o sistema funciona, mas as chaves do Asaas aparecem como “não conseguiu abrir” e precisam ser cadastradas de novo na tela Sindicatos.
-- **Migração v12 (primeira vez com este código):** o sistema copia o banco para `backups/pre-migracao-v12-AAAAMMDD-HHMMSS.db` **antes** de migrar. Para desfazer: pare o serviço, copie esse arquivo de volta sobre `data/sindnorte.db` e volte o código para a versão anterior.
+- **Migração v13 (primeira vez com este código, vindo da versão multisindicato):** o sistema copia o banco para `backups/pre-migracao-v13-AAAAMMDD-HHMMSS.db` **antes** de migrar. Para desfazer: pare o serviço, copie esse arquivo de volta sobre `data/sindnorte.db` e volte o código para a versão anterior.

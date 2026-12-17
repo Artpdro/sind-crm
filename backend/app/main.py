@@ -25,8 +25,7 @@ from app.modules.receita.router import router as receita_router
 from app.modules.grupos.router import router as grupos_router
 from app.modules.anexos.router import router as anexos_router
 from app.modules.asaas.auto import auto_asaas
-from app.modules.sessao.router import router as sessao_router
-from app.modules.sindicatos.router import router as sindicatos_router
+from app.modules.asaas.conta_router import router as asaas_conta_router
 from app.modules.asaas.router import router as asaas_router
 from app.modules.exportacao.router import router as exportacao_router
 from app.schema import init_db
@@ -193,7 +192,6 @@ def health():
 
 
 app.include_router(auth_router)
-app.include_router(sessao_router)
 app.include_router(users_router)
 app.include_router(cadastros_router)
 app.include_router(empresas_router)
@@ -206,7 +204,7 @@ app.include_router(receita_router)
 app.include_router(grupos_router)
 app.include_router(anexos_router)
 app.include_router(asaas_router)
-app.include_router(sindicatos_router)
+app.include_router(asaas_conta_router)
 app.include_router(exportacao_router)
 
 

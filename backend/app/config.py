@@ -48,9 +48,12 @@ class Settings(BaseSettings):
     asaas_webhook_email: str = ""  # contato exigido ao registrar o webhook
     asaas_sync_auto_minutos: int = 30  # conferência automática (clientes + cobranças) pela API; 0 desliga
     asaas_timeout: float = 20.0
-    # Chave mestra que cifra, no banco, as chaves do Asaas de cada sindicato. Fica SÓ no .env (nunca no banco nem no git).
+    # Chave mestra que cifra, no banco, a chave do Asaas. Fica SÓ no .env (nunca no banco nem no git).
     # Obrigatória em produção. Guarde uma cópia à parte dos backups: sem ela as chaves do Asaas precisam ser digitadas de novo.
     app_secret_key: str = ""
+    # Só para atualizar um banco que vinha da versão multisindicato COM DADOS DE VÁRIOS sindicatos: identificador (slug), número ou nome
+    # do único sindicato que deve continuar. Os dados dos demais são removidos (há backup automático antes). Depois de migrar, pode apagar.
+    sindicato_manter: str = ""
     frontend_base_url: str = "http://localhost:5173"
     frontend_dist: str = ""  # vazio = ../frontend/dist (telas compiladas servidas pelo próprio servidor na versão local)
     smtp_host: str = ""

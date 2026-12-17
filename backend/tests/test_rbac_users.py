@@ -27,7 +27,7 @@ def test_admin_cria_lista_e_novo_usuario_precisa_trocar_senha(login):
     r = client.post("/api/users", json=NOVO, headers=h)
     assert r.status_code == 201 and r.json()["must_change_password"] is True
     assert NOVO["password"] not in r.text and "password_hash" not in r.text and "argon2" not in r.text
-    assert {u["username"] for u in client.get("/api/users").json()} == {"adm", "novo"}
+    assert {u["username"] for u in client.get("/api/users").json()} == {"novo"}  # o admin só enxerga/gerencia usuários comuns
 
 
 def test_admin_cria_usuario_com_campo_extra_rejeitado(login):
@@ -73,7 +73,7 @@ def test_rebaixar_usuario_derruba_suas_sessoes(login, make_user):
 
 
 def test_race_dois_superadmins_se_rebaixando_ao_mesmo_tempo(login, make_user, owner_engine):
-    """Concorrência: nunca pode sobrar zero superadmins (o administrador de sindicato, em si, pode ser rebaixado:
+    """Concorrência: nunca pode sobrar zero superadmins (o administrador, em si, pode ser rebaixado:
     quem o restaura é o superadmin; mas o último superadmin é o que mantém o sistema administrável)."""
     import threading
     from fastapi.testclient import TestClient
@@ -86,7 +86,7 @@ def test_race_dois_superadmins_se_rebaixando_ao_mesmo_tempo(login, make_user, ow
     ids = {u["username"]: u["id"] for u in a.get("/api/users").json()}
     res = []
     def go(cl, h, target):
-        res.append(cl.patch(f"/api/users/{target}", json={"role": "comum", "sindicato_id": 1}, headers=h).status_code)
+        res.append(cl.patch(f"/api/users/{target}", json={"role": "comum"}, headers=h).status_code)
     ts = [threading.Thread(target=go, args=(a, ha, ids["sup2"])), threading.Thread(target=go, args=(b, hb, ids["sup1"]))]
     [t.start() for t in ts]; [t.join() for t in ts]
     with owner_engine.begin() as c:
@@ -97,7 +97,7 @@ def test_race_dois_superadmins_se_rebaixando_ao_mesmo_tempo(login, make_user, ow
 
 
 def test_troca_de_papel_gera_auditoria(login, make_user, owner_engine):
-    client, h = login("adm", "admin")
+    client, h = login("sup", "superadmin")
     make_user("oper", "admin")
     uid = next(u["id"] for u in client.get("/api/users").json() if u["username"] == "oper")
     assert client.patch(f"/api/users/{uid}", json={"role": "comum"}, headers=h).status_code == 200

@@ -16,30 +16,27 @@ def d(dias: int) -> str:
     return (H + timedelta(days=dias)).isoformat()
 
 
-def _cob(c, sid, eid, aid, status, valor, venc, pago=None, removida=0, desc=None, parcela=None):
-    c.execute(text("INSERT INTO asaas_cobrancas (sindicato_id, asaas_id, empresa_id, forma, status, valor_centavos, vencimento, data_pagamento, removida, descricao, "
-                   "numero_parcela, payload, sincronizado_em) VALUES (:s,:a,:e,'BOLETO',:st,:v,:ve,:p,:r,:d,:n,'{}','x')"),
-              {"s": sid, "a": aid, "e": eid, "st": status, "v": valor, "ve": venc, "p": pago, "r": removida, "d": desc, "n": parcela})
+def _cob(c, eid, aid, status, valor, venc, pago=None, removida=0, desc=None, parcela=None):
+    c.execute(text("INSERT INTO asaas_cobrancas (asaas_id, empresa_id, forma, status, valor_centavos, vencimento, data_pagamento, removida, descricao, "
+                   "numero_parcela, payload, sincronizado_em) VALUES (:a,:e,'BOLETO',:st,:v,:ve,:p,:r,:d,:n,'{}','x')"),
+              {"a": aid, "e": eid, "st": status, "v": valor, "ve": venc, "p": pago, "r": removida, "d": desc, "n": parcela})
 
 
 @pytest.fixture
-def mundo(owner_engine, make_sindicato):
-    sb = make_sindicato("Sindicato B")
+def mundo(owner_engine):
     with owner_engine.begin() as c:
-        e = c.execute(text("INSERT INTO empresas (sindicato_id, nome, cnpj) VALUES (1,'Empresa Alfa','11222333000181') RETURNING id")).scalar_one()
-        outra = c.execute(text("INSERT INTO empresas (sindicato_id, nome, cnpj) VALUES (1,'Empresa Beta','22333444000172') RETURNING id")).scalar_one()
-        eb = c.execute(text("INSERT INTO empresas (sindicato_id, nome, cnpj) VALUES (:s,'Empresa Gama','33444555000163') RETURNING id"), {"s": sb}).scalar_one()
-        _cob(c, 1, e, "pg1", "RECEIVED", 10000, d(-60), pago=d(-58), desc="Contribuição jan", parcela=1)          # paga
-        _cob(c, 1, e, "pg2", "CONFIRMED", 5000, d(-30), pago=d(-29), desc="Contribuição fev")                      # paga
-        _cob(c, 1, e, "vc1", "OVERDUE", 20000, d(-20), desc="Contribuição mar")                                    # vencida
-        _cob(c, 1, e, "vc2", "PENDING", 3000, d(-5), desc="Contribuição abr")                                      # pendente já passou -> vencida
-        _cob(c, 1, e, "ab1", "PENDING", 7000, d(0), desc="Vence hoje")                                             # em aberto
-        _cob(c, 1, e, "ab2", "PENDING", 8000, d(15), desc="Contribuição jun")                                      # em aberto
-        _cob(c, 1, e, "can", "PENDING", 99999, d(-10), removida=1, desc="Cancelada")                               # nunca conta
-        _cob(c, 1, e, "est", "REFUNDED", 4000, d(-40), desc="Estornada")                                           # fora dos valores
-        _cob(c, 1, outra, "outra1", "OVERDUE", 123456, d(-3), desc="De outra empresa")                             # não pode aparecer
-        _cob(c, sb, eb, "b1", "OVERDUE", 777777, d(-3), desc="Sigilo do sindicato B")
-    return {"e": e, "outra": outra, "eb": eb}
+        e = c.execute(text("INSERT INTO empresas (nome, cnpj) VALUES ('Empresa Alfa','11222333000181') RETURNING id")).scalar_one()
+        outra = c.execute(text("INSERT INTO empresas (nome, cnpj) VALUES ('Empresa Beta','22333444000172') RETURNING id")).scalar_one()
+        _cob(c, e, "pg1", "RECEIVED", 10000, d(-60), pago=d(-58), desc="Contribuição jan", parcela=1)          # paga
+        _cob(c, e, "pg2", "CONFIRMED", 5000, d(-30), pago=d(-29), desc="Contribuição fev")                      # paga
+        _cob(c, e, "vc1", "OVERDUE", 20000, d(-20), desc="Contribuição mar")                                    # vencida
+        _cob(c, e, "vc2", "PENDING", 3000, d(-5), desc="Contribuição abr")                                      # pendente já passou -> vencida
+        _cob(c, e, "ab1", "PENDING", 7000, d(0), desc="Vence hoje")                                             # em aberto
+        _cob(c, e, "ab2", "PENDING", 8000, d(15), desc="Contribuição jun")                                      # em aberto
+        _cob(c, e, "can", "PENDING", 99999, d(-10), removida=1, desc="Cancelada")                               # nunca conta
+        _cob(c, e, "est", "REFUNDED", 4000, d(-40), desc="Estornada")                                           # fora dos valores
+        _cob(c, outra, "outra1", "OVERDUE", 123456, d(-3), desc="De outra empresa")                             # não pode aparecer
+    return {"e": e, "outra": outra}
 
 
 def test_calculos_e_classificacao(client, login, mundo):
@@ -99,7 +96,7 @@ def test_filtros_invalidos_dao_422(client, login, mundo, qs):
 
 def test_empresa_sem_cobrancas(client, login, owner_engine):
     with owner_engine.begin() as c:
-        e = c.execute(text("INSERT INTO empresas (sindicato_id, nome) VALUES (1,'Vazia') RETURNING id")).scalar_one()
+        e = c.execute(text("INSERT INTO empresas (nome) VALUES ('Vazia') RETURNING id")).scalar_one()
     c, h = login("ana", "admin")
     r = c.get(f"/api/asaas/empresas/{e}/debitos", headers=h).json()
     assert r["itens"] == [] and r["resumo"]["total_debitos_centavos"] == 0 and r["resumo"]["vencidos_qtd"] == 0
@@ -144,7 +141,7 @@ def test_exporta_pdf_e_xlsx_com_os_mesmos_numeros(client, login, mundo):
 
 def test_xlsx_nao_executa_formula_na_descricao(client, login, owner_engine, mundo):
     with owner_engine.begin() as c:
-        _cob(c, 1, mundo["e"], "inj", "PENDING", 100, d(40), desc='=HYPERLINK("http://x","clique")')
+        _cob(c, mundo["e"], "inj", "PENDING", 100, d(40), desc='=HYPERLINK("http://x","clique")')
     c, h = login("ana", "admin")
     wb = load_workbook(io.BytesIO(c.get(f"/api/exportar/empresas/{mundo['e']}/debitos.xlsx", headers=h).content))
     cel = [r[0] for r in wb["Débitos"].iter_rows(min_row=5) if r[0].value and "HYPERLINK" in str(r[0].value)][0]
@@ -163,17 +160,15 @@ def test_sem_login_nao_acessa(client, mundo):
         assert client.get(u).status_code == 401
 
 
-def test_empresa_de_outro_sindicato_responde_404(client, login, mundo):
+def test_empresa_inexistente_responde_404(client, login, mundo):
     c, h = login("ana", "admin")
-    for u in (f"/api/asaas/empresas/{mundo['eb']}/debitos", f"/api/exportar/empresas/{mundo['eb']}/debitos.pdf", f"/api/exportar/empresas/{mundo['eb']}/debitos.xlsx",
-              "/api/asaas/empresas/999999/debitos"):
-        r = c.get(u, headers=h)
-        assert r.status_code == 404 and "Sigilo" not in r.text, u
+    for u in ("/api/asaas/empresas/999999/debitos", "/api/exportar/empresas/999999/debitos.pdf", "/api/exportar/empresas/999999/debitos.xlsx"):
+        assert c.get(u, headers=h).status_code == 404, u
 
 
 def test_exportacao_fica_na_auditoria(client, login, owner_engine, mundo):
     c, h = login("ana", "admin")
     c.get(f"/api/exportar/empresas/{mundo['e']}/debitos.pdf?situacao=paga", headers=h)
     with owner_engine.connect() as con:
-        n = con.execute(text("SELECT COUNT(*) FROM audit_log WHERE action='exportacao_debitos_pdf' AND entity_id=:e AND sindicato_id=1"), {"e": str(mundo["e"])}).scalar()
+        n = con.execute(text("SELECT COUNT(*) FROM audit_log WHERE action='exportacao_debitos_pdf' AND entity_id=:e"), {"e": str(mundo["e"])}).scalar()
     assert n == 1

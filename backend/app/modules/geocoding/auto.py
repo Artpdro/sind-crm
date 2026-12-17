@@ -59,7 +59,7 @@ class Automatico:
         if self._geo is None:
             self._geo = (self._criar or svc.criar_geocoder)()
         with get_engine().connect() as db:
-            r = svc.processar_lote(db, None, self._geo, LOTE, holder=self.holder)  # None = fila de TODOS os sindicatos; cada linha é gravada com o sindicato dela
+            r = svc.processar_lote(db, self._geo, LOTE, holder=self.holder)
         if r.get("ocupado"):
             return 0
         if r.get("interrompido"):

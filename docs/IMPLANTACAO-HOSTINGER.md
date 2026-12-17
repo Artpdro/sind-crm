@@ -52,8 +52,8 @@ O arquivo já vem do modelo `backend/.env.production.example` com o domínio pre
 
 - `APP_ENV=production`, `COOKIE_SECURE=true`, `ALLOWED_ORIGINS=https://SEU-DOMINIO`, `TRUST_PROXY_HEADERS=true` — **já estão certos**; a aplicação se recusa a iniciar se `COOKIE_SECURE` ou `ALLOWED_ORIGINS` estiverem inseguros.
 - `APP_SECRET_KEY` — **obrigatório**: gere com `openssl rand -hex 32`. Cifra as chaves do Asaas no banco. Guarde uma cópia **fora do servidor e separada dos backups** (sem ela as chaves guardadas não abrem; basta cadastrá-las de novo).
-- `SINDICATO_INICIAL_NOME` — só vale ao migrar um banco que já tem empresas (elas vão para este sindicato; padrão `Sindinorte`).
-- `ASAAS_*` — **não são mais necessárias**: cada sindicato tem a própria conta do Asaas, cadastrada pelo superadmin na tela **Sindicatos**. (Se você já tinha a chave no `.env`, veja a seção 6.)
+- `SINDICATO_MANTER` — só ao atualizar um banco da antiga versão multisindicato com dados de vários sindicatos: qual deles manter (slug, número ou nome). Vazio nos demais casos.
+- `ASAAS_*` — **não são mais necessárias**: a conta do Asaas é cadastrada pelo superadmin na tela **Configurações** e guardada cifrada no banco.
 - `GEOCODER_EMAIL` — um e-mail de contato seu (exigência do serviço de mapas).
 
 O arquivo fica com permissão `600` (só o serviço lê). **Nunca** envie o `.env` ao GitHub (já está no `.gitignore`).
@@ -77,23 +77,23 @@ cd /opt/sindnorte/app/backend
 sudo -u sindnorte bash -c 'set -a; . ./.env; set +a; /opt/sindnorte/venv/bin/python -m scripts.admin create-superadmin SEU_USUARIO --email voce@escritorio.com.br'
 ```
 
-O **superadmin** é o dono do sistema: vê todos os sindicatos. Depois de entrar em `https://sistema.seuescritorio.com.br`:
+O **superadmin** tem acesso total. Depois de entrar em `https://sistema.seuescritorio.com.br`:
 
-1. Tela **Sindicatos** → **Novo sindicato** (uma vez para cada sindicato atendido).
-2. Tela **Usuários** → crie o **Administrador** de cada sindicato (escolhendo o sindicato) e os **Usuários Comuns**. Cada administrador só enxerga e gerencia o próprio sindicato.
+1. Tela **Usuários** → crie os **Administradores** e os **Usuários Comuns**. O administrador só enxerga e gerencia usuários comuns.
+2. Tela **Configurações** → cadastre a conta do Asaas (seção 6).
 
-Pelo terminal: `... scripts.admin create-user NOME --perfil admin|comum --sindicato SLUG`. Prompts prontos em `docs/PROMPTS-USUARIOS.md`.
+Pelo terminal: `... scripts.admin create-user NOME --perfil admin|comum`. Prompts prontos em `docs/PROMPTS-USUARIOS.md`.
 
 ## 6. Asaas em produção
 
-**Uma conta do Asaas por sindicato**, tudo pela tela, sem mexer no servidor:
+**Uma única conta do Asaas**, tudo pela tela, sem mexer no servidor:
 
-1. Superadmin → **Sindicatos** → *Asaas e opções* do sindicato → escolha **Teste**, cole a chave e **Salvar** (o sistema confere a chave no Asaas antes de guardar). A chave nunca mais aparece: só “termina em ••••XXXX”.
-2. **Ativar aviso imediato de pagamento**: o sistema cadastra sozinho, no Asaas daquele sindicato, um endereço próprio (`https://sistema.seuescritorio.com.br/api/asaas/webhook/<código-da-conta>`) com um token gerado e guardado cifrado. Cada conta tem o seu; você não digita nada.
-3. Superadmin escolhe o sindicato → **Asaas** → **Atualizar tudo agora**. Confira clientes e cobranças no Sandbox.
-4. Só então volte em *Sindicatos* e troque o ambiente para **Valendo** com a chave de produção.
+1. Superadmin → **Configurações** → escolha **Teste**, cole a chave e **Salvar** (o sistema confere a chave no Asaas antes de guardar). A chave nunca mais aparece: só “termina em ••••XXXX”.
+2. **Ativar aviso imediato de pagamento**: o sistema cadastra sozinho, no Asaas, um endereço próprio (`https://sistema.seuescritorio.com.br/api/asaas/webhook/<código-da-conta>`) com um token gerado e guardado cifrado; você não digita nada.
+3. Menu **Asaas** → **Atualizar tudo agora**. Confira clientes e cobranças no Sandbox.
+4. Só então volte em *Configurações* e troque o ambiente para **Valendo** com a chave de produção.
 
-**Já tinha a chave no `.env`?** Rode uma vez, no servidor, `python -m scripts.migrar_asaas_env` (copia para o primeiro sindicato, cifrada) e depois apague `ASAAS_*` do `.env`.
+**Já tinha a chave no `.env`?** Rode uma vez, no servidor, `python -m scripts.migrar_asaas_env` (copia para o banco, cifrada) e depois apague `ASAAS_*` do `.env`.
 4. O servidor precisa alcançar `api.asaas.com`/`api-sandbox.asaas.com` por HTTPS (saída liberada por padrão no VPS). Teste: `curl -sI https://api-sandbox.asaas.com/v3 | head -1`.
 5. Mesmo sem webhook, a conferência automática (a cada 30 min) mantém os pagamentos atualizados.
 

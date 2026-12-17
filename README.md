@@ -1,10 +1,10 @@
 # Sindnorte PE — Gestão de Empresas e Cobranças
 
-Sistema web de gestão de empresas (cadastro, consulta por CNPJ, visitas e observações com foto, mapa, importação de planilhas, relatórios em PDF/Excel) com **cobranças pelo Asaas** e **Relatório de Débitos** por empresa. Atende **vários sindicatos** no mesmo servidor, cada um totalmente isolado dos demais.
+Sistema web de gestão de empresas (cadastro, consulta por CNPJ, visitas e observações com foto, mapa, importação de planilhas, relatórios em PDF/Excel) com **cobranças pelo Asaas** e **Relatório de Débitos** por empresa. Plataforma de **um único sindicato** (Sindnorte PE).
 
 - **Backend:** Python 3.12+ (FastAPI) com banco **SQLite** (um arquivo, sem servidor de banco).
 - **Frontend:** React + Vite. As telas já vão compiladas em `frontend/dist` e são servidas pelo próprio backend (Node só é preciso para alterar as telas).
-- **Perfis:** **Usuário Comum** consulta, exporta e registra visitas/observações (com foto ou arquivo opcional); **Administrador** (de um sindicato) também cadastra, edita e gerencia usuários; **Superadmin** gerencia os sindicatos e as contas do Asaas.
+- **Perfis:** **Usuário Comum** consulta, exporta e registra visitas/observações (com foto ou arquivo opcional); **Administrador** também cadastra, edita e gerencia os usuários comuns; **Superadmin** tem acesso total: configurações (conta do Asaas), administradores e demais usuários.
 
 ## Instalação do zero (Linux, Mac ou Windows com terminal)
 
@@ -20,7 +20,7 @@ cp .env.example .env                          # Windows: copy .env.example .env
 1. **Configuração (`backend/.env`)**: o `.env.example` já roda em desenvolvimento. Preencha `APP_SECRET_KEY` com `openssl rand -hex 32` (32+ caracteres; **obrigatório em produção**, é ele que cifra as chaves do Asaas) e, se quiser o mapa, `GEOCODER_EMAIL` com um e-mail seu. Para produção use `backend/.env.production.example` (HTTPS e `COOKIE_SECURE=true`). **O `.env` nunca vai para o Git.**
 2. **Banco de dados:** `python -m scripts.init_db` cria `backend/data/sindnorte.db` com todas as tabelas e cadastros padrão (situações, portes, tipos). A API também faz isso ao iniciar e **nunca apaga dados**; um banco mais antigo é migrado sozinho, com cópia de segurança antes em `backups/`.
 3. **Primeiro usuário:** `python -m scripts.admin create-superadmin SEU_USUARIO --email voce@exemplo.com.br` (a senha é pedida de forma oculta: mínimo 10 caracteres, com letra e número ou símbolo).
-4. **Ligar:** `uvicorn app.main:app --port 8000` e abrir `http://localhost:8000`. Entre com o superadmin → menu **Sindicatos** → crie o sindicato → menu **Usuários** → crie o Administrador e os Usuários Comuns.
+4. **Ligar:** `uvicorn app.main:app --port 8000` e abrir `http://localhost:8000`. Entre com o superadmin → menu **Usuários** → crie os Administradores e os Usuários Comuns; em **Configurações** cadastre a conta do Asaas.
 5. **Conferir:** `http://localhost:8000/api/health` deve responder `{"status":"ok"}`.
 
 Para alterar as telas: `cd frontend && npm ci && npm run build` (o `dist` gerado precisa ser enviado junto), ou `npm run dev` e abrir `http://localhost:5173`.
@@ -42,7 +42,7 @@ Precisa só do **Python 3.12 ou mais novo**: baixe em https://www.python.org/dow
 - As telas já vão compiladas em `frontend/dist` e são entregues pelo próprio servidor. **Se alterar o código do frontend**, gere de novo com `npm run build` na pasta `frontend` (precisa de Node só nesse caso) e envie o `dist` junto.
 - A configuração fica em `backend\.env`, criado na primeira execução (não vai para o git). Opções úteis: `PORTA=8000` (troque se a porta estiver ocupada), `ACESSO_REDE=true` (outros computadores da mesma rede acessam pelo IP mostrado na janela; libere a porta no Firewall do Windows se pedido), `ABRIR_NAVEGADOR=false`, `GEOCODER_EMAIL=seu@email` (recomendado para o mapa).
 - O ambiente Python do sistema fica em `backend\.venv-win` (criado sozinho; apague a pasta para reinstalar do zero). Os dados ficam em `backend\data\sindnorte.db`.
-- Também dá para usar os scripts direto no terminal (com o ambiente ativado), por exemplo: `python -m scripts.admin create-user maria --perfil comum --sindicato SLUG`, `python -m scripts.admin list-users`, `python -m scripts.admin set-active maria nao`, `python -m scripts.admin reset-password maria`. A senha sempre é pedida de forma oculta (nunca vai na linha de comando).
+- Também dá para usar os scripts direto no terminal (com o ambiente ativado), por exemplo: `python -m scripts.admin create-user maria --perfil comum`, `python -m scripts.admin list-users`, `python -m scripts.admin set-active maria nao`, `python -m scripts.admin reset-password maria`. A senha sempre é pedida de forma oculta (nunca vai na linha de comando).
 - Em Linux/Mac o equivalente do `INICIAR.bat` é `python -m scripts.iniciar` (na pasta `backend`, com o ambiente ativado).
 
 ## Rodar em modo de desenvolvimento (precisa de Python 3.12+ e Node 20+)
@@ -55,7 +55,7 @@ python -m venv .venv
 pip install -r requirements-dev.txt          # (se atualizou de uma versão anterior, rode de novo)
 cp .env.example .env                     # Windows: copy .env.example .env
 python -m scripts.init_db                # cria/atualiza o banco (a API também faz isso ao iniciar; nunca apaga dados)
-python -m scripts.admin create-superadmin SEU_USUARIO     # dono do sistema (vê todos os sindicatos); pede a senha (mín. 10 caracteres, letra + número/símbolo)
+python -m scripts.admin create-superadmin SEU_USUARIO     # acesso total; pede a senha (mín. 10 caracteres, letra + número/símbolo)
 uvicorn app.main:app --port 8000
 ```
 **Frontend** (terminal 2):
@@ -118,7 +118,7 @@ O Asaas é a **fonte** dos clientes e do financeiro; o banco local guarda uma c�
 
 **Primeiros passos (sempre no Sandbox):**
 1. Crie uma conta de testes em **sandbox.asaas.com** → *Integrações → Chaves de API* → gere a chave.
-2. Entre como **superadmin** → menu **Sindicatos** → *Asaas e opções* do sindicato → ambiente **Teste**, cole a chave e **Salvar**. A chave é conferida, guardada **cifrada** (precisa de `APP_SECRET_KEY` no `.env`) e nunca mais aparece. Cada sindicato tem a sua conta.
+2. Entre como **superadmin** → menu **Configurações** → ambiente **Teste**, cole a chave e **Salvar**. A chave é conferida, guardada **cifrada** (precisa de `APP_SECRET_KEY` no `.env`) e nunca mais aparece.
 3. Reinicie o sistema (`INICIAR.bat`). Na primeira vez com este código, o banco é copiado sozinho para a pasta `backups\` (`pre-migracao-v10-...db`) **antes** de ser migrado.
 4. Menu **Asaas** (só administrador) → *Sincronizar tudo agora*: importa **todos** os clientes (paginando de 100 em 100) e as cobranças. Empresas são casadas por **CNPJ** (nada é duplicado). Clientes com CPF, sem documento, com CNPJ inválido ou repetido ficam listados como ignorados.
 5. Abra uma empresa → aba **Financeiro**: indicadores (pendente / vencido / recebido), histórico de cobranças e de alterações, **Nova cobrança** (valor, descrição, vencimento, desconto, juros, multa, parcelamento), **Ver boleto / Baixar** (PDF), **Linha digitável** (com botão de copiar) e **código de barras**, **Fatura** (link do Asaas), **Atualizar**, **Editar** e **Cancelar/Restaurar** (cancelar é só do administrador). Parcelado gera o **carnê em PDF**.
@@ -171,16 +171,15 @@ Com a API parada, copie `backend/data/sindnorte.db` (e, se existirem, os arquivo
 - `docs/IMPLANTACAO-HOSTINGER.md`: instalação no VPS (Nginx, HTTPS, serviço, backup diário).
 - `docs/BACKUP-E-RESTAURACAO.md`, `docs/DEPENDENCIAS.md`, `docs/PROMPTS-USUARIOS.md` (criar Usuário Comum e Administrador), `docs/RELATORIO-TESTES.md`, `docs/SEGURANCA.md` (perfis e permissões).
 - Modelo de variáveis: `backend/.env.production.example`.
-- **Ainda sem tela:** gerenciar campos personalizados (existe na API: `/api/campos`; documentação interativa em http://localhost:8000/api/docs com a API rodando). Usuários e sindicatos têm tela própria.
+- **Ainda sem tela:** gerenciar campos personalizados (existe na API: `/api/campos`; documentação interativa em http://localhost:8000/api/docs com a API rodando). Usuários e Configurações (conta do Asaas) têm tela própria.
 - **A qualidade real da geocodificação ainda não foi medida** (o ambiente de desenvolvimento não alcança o OpenStreetMap; os testes usam um serviço simulado). Rode a amostra com `--dry-run` e confira.
 - Empresa **excluída** que reaparece na planilha pelo mesmo CNPJ é rejeitada (ainda não há tela para restaurar).
 - Reset de senha por e-mail exige SMTP; sem ele, use `python -m scripts.admin reset-password USUARIO`.
 
 
-## Vários sindicatos, perfis e segredo mestre
+## Perfis e segredo mestre
 
-- **Sindicatos:** um servidor atende vários sindicatos com **isolamento total** (empresas, usuários, anexos, relatórios, auditoria e conta do Asaas separados). O mesmo CNPJ pode existir em mais de um. Detalhes e provas em `docs/SEGURANCA.md`.
-- **Perfis:** `superadmin` (dono do sistema; gerencia sindicatos, chaves do Asaas e usuários de qualquer sindicato; trabalha em um sindicato por vez, pelo seletor no topo), `admin` (administra **um** sindicato; não vê a chave do Asaas) e `comum` (consulta, exporta e **registra visitas/observações** com foto opcional, sem alterar cadastro, situação, grupos nem boletos).
+- **Perfis:** `superadmin` (acesso total: configurações, conta e chaves do Asaas, administradores e demais usuários), `admin` (operação do sindicato e gestão dos usuários **comuns**; não vê a chave do Asaas nem gerencia outros administradores) e `comum` (consulta, exporta e **registra visitas/observações** com foto opcional, sem alterar cadastro, situação, grupos nem boletos). Detalhes em `docs/SEGURANCA.md`.
 - **`APP_SECRET_KEY`** (`.env`, obrigatório em produção, 32+ caracteres): cifra as chaves do Asaas no banco. Mantenha fora do git e fora dos backups.
-- **Atualizando um sistema que já existia:** ao subir esta versão o banco é migrado (backup automático `pre-migracao-v12-*`); tudo que já existia vai para o sindicato `SINDICATO_INICIAL_NOME` (padrão *Sindinorte*), os administradores antigos viram **superadmin** e os usuários comuns ficam nesse sindicato. Se a chave do Asaas estava no `.env`, rode `python -m scripts.migrar_asaas_env` uma vez.
-- Aviso: `docs/postgres-producao/` está **desatualizado** (anterior ao multi-sindicato).
+- **Atualizando um sistema que já existia (versão multisindicato):** ao subir esta versão o banco é migrado (v13; backup automático `pre-migracao-v13-*`). A tabela de sindicatos e todas as colunas `sindicato_id` são removidas e a conta do Asaas vira única. Se o banco tinha **um** sindicato, tudo é mantido. Se tinha **vários**, defina `SINDICATO_MANTER` no `.env` (identificador, número ou nome): só os dados desse sindicato ficam; sem isso a migração recusa e não altera nada. Se a chave do Asaas estava no `.env`, rode `python -m scripts.migrar_asaas_env` uma vez.
+- Aviso: `docs/postgres-producao/` está **desatualizado** (anterior à migração v12/v13).

@@ -52,14 +52,14 @@ def validar(situacao: str | None, de: str | None, ate: str | None, ordem: str | 
     return situacao, de, ate, ordem or "asc"
 
 
-def relatorio(db: Connection, sid: int, empresa_id: int, situacao: str | None = None, de: str | None = None, ate: str | None = None,
+def relatorio(db: Connection, empresa_id: int, situacao: str | None = None, de: str | None = None, ate: str | None = None,
               ordem: str = "asc") -> dict:
     situacao, de, ate, ordem = validar(situacao, de, ate, ordem)
     h = hoje()
     linhas = db.execute(text(
         "SELECT asaas_id, descricao, valor_centavos, vencimento, data_pagamento, status, forma, numero_parcela "
-        "FROM asaas_cobrancas WHERE sindicato_id = :s AND empresa_id = :e AND removida = 0 "
-        "ORDER BY vencimento, asaas_id LIMIT :lim"), {"s": sid, "e": empresa_id, "lim": LIMITE}).mappings().all()
+        "FROM asaas_cobrancas WHERE empresa_id = :e AND removida = 0 "
+        "ORDER BY vencimento, asaas_id LIMIT :lim"), {"e": empresa_id, "lim": LIMITE}).mappings().all()
     itens: list[dict] = []
     estornadas = 0
     for r in linhas:

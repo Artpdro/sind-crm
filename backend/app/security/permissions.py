@@ -1,11 +1,12 @@
 """Controle de acesso por funções (RBAC) — ÚNICO lugar onde se decide quem pode o quê.
 
-Perfis:
-  superadmin – sem sindicato: cadastra sindicatos, contas Asaas e usuários de qualquer sindicato; trabalha em UM sindicato
-               ativo por vez (escolhido na sessão) e, dentro dele, faz tudo.
-  admin      – Administrador de UM sindicato: acesso total dentro dele. Não vê chaves do Asaas nem outros sindicatos.
-  comum      – Usuário Comum: consulta, exporta e REGISTRA visitas/observações (com foto ou arquivo opcional) nas empresas do seu
-               sindicato. Não altera cadastro, situação, grupos, boletos nem exclui nada.
+O sistema administra UM único sindicato e tem três níveis de usuário:
+  superadmin – acesso completo: tudo o que o administrador faz, mais as configurações gerais (conta do Asaas), a gestão de
+               administradores e de usuários comuns e a definição do perfil (permissões) de cada um.
+  admin      – gestão operacional do sindicato: cadastro e edição de empresas, grupos, cobranças, importação, integrações e
+               usuários COMUNS. Não gerencia administradores nem superadministradores e não vê as configurações gerais.
+  comum      – Usuário Comum: consulta, exporta e REGISTRA visitas/observações (com foto ou arquivo opcional). Não altera
+               cadastro, situação, grupos, boletos, não exclui nada e não acessa área administrativa.
 
 As rotas não comparam papéis diretamente: declaram a permissão de que precisam
 (`Depends(exigir(Perm.ESCREVER))`) e este módulo decide. A checagem acontece sempre no servidor,
@@ -15,7 +16,7 @@ from enum import StrEnum
 
 from fastapi import Depends, HTTPException
 
-from app.security import sessions, tenant
+from app.security import sessions
 
 
 class Perm(StrEnum):
@@ -23,8 +24,8 @@ class Perm(StrEnum):
     EXPORTAR = "exportar"          # listas e resumos em Excel/PDF, relatórios
     REGISTRAR = "registrar"        # só ACRESCENTAR: nova interação (visita/observação) e anexar foto/arquivo a ela
     ESCREVER = "escrever"          # cadastrar/editar/excluir empresas, grupos, boletos, localização, situação
-    ADMINISTRAR = "administrar"    # dentro do sindicato: usuários, integrações, configurações, importação, auditoria
-    GLOBAL = "global"              # só superadmin: sindicatos, contas Asaas, usuários de qualquer sindicato
+    ADMINISTRAR = "administrar"    # usuários comuns, integrações, importação, auditoria
+    CONFIGURAR = "configurar"      # só superadmin: configurações gerais (conta do Asaas), administradores e perfis de acesso
 
 
 PERFIS = ("superadmin", "admin", "comum")
@@ -32,14 +33,25 @@ ROTULO = {"superadmin": "Superadministrador", "admin": "Administrador", "comum":
 
 _CONCEDIDAS: dict[str, frozenset[Perm]] = {
     "superadmin": frozenset(Perm),
-    "admin": frozenset(Perm) - {Perm.GLOBAL},
+    "admin": frozenset(Perm) - {Perm.CONFIGURAR},
     "comum": frozenset({Perm.VER, Perm.EXPORTAR, Perm.REGISTRAR}),
+}
+
+# Perfis que cada perfil pode CRIAR, editar, redefinir a senha e excluir (a hierarquia de gestão de usuários).
+_GERENCIA: dict[str, frozenset[str]] = {
+    "superadmin": frozenset({"superadmin", "admin", "comum"}),
+    "admin": frozenset({"comum"}),
 }
 
 
 def tem(role: str | None, perm: Perm) -> bool:
     """Papel desconhecido (ou ausente) não tem nenhuma permissão."""
     return perm in _CONCEDIDAS.get(role or "", frozenset())
+
+
+def pode_gerenciar(role: str | None, perfil_alvo: str | None) -> bool:
+    """O `role` pode gerenciar contas do perfil `perfil_alvo`? Superadmin: todos. Admin: só usuários comuns. Comum: nenhum."""
+    return (perfil_alvo or "") in _GERENCIA.get(role or "", frozenset())
 
 
 def exigir(perm: Perm):
@@ -53,22 +65,7 @@ def exigir(perm: Perm):
 
 pode_ver = exigir(Perm.VER)
 pode_exportar = exigir(Perm.EXPORTAR)
+pode_registrar = exigir(Perm.REGISTRAR)
 pode_escrever = exigir(Perm.ESCREVER)
 so_admin = exigir(Perm.ADMINISTRAR)
-
-
-def exigir_ctx(perm: Perm):
-    """Como `exigir`, mas devolve o contexto do sindicato (`Ctx`): para rotas de dados do CRM."""
-    def dep(ctx: tenant.Ctx = Depends(tenant.tenant)) -> tenant.Ctx:
-        if not tem(ctx.role, perm):
-            raise HTTPException(status_code=403, detail="Sem permissão para esta operação.")
-        return ctx
-    return dep
-
-
-ctx_ver = exigir_ctx(Perm.VER)
-ctx_exportar = exigir_ctx(Perm.EXPORTAR)
-ctx_registrar = exigir_ctx(Perm.REGISTRAR)
-ctx_escrever = exigir_ctx(Perm.ESCREVER)
-ctx_admin = exigir_ctx(Perm.ADMINISTRAR)
-so_super = exigir(Perm.GLOBAL)
+so_super = exigir(Perm.CONFIGURAR)

@@ -16,7 +16,7 @@ LARG = PAG[0] - 24 * mm
 COR_FIN = {"em_debito": "#a33b2d", "a_vencer": "#84662f", "em_dia": "#2f6b3f", "sem_vinculo": "#77716a"}
 
 
-def gerar(*, titulo: str, criterios: list[tuple[str, str]], empresas: list[dict], total: int, totais: dict, usuario: str, agora: str, sindicato: str | None = None) -> bytes:
+def gerar(*, titulo: str, criterios: list[tuple[str, str]], empresas: list[dict], total: int, totais: dict, usuario: str, agora: str) -> bytes:
     st = base._estilos()
     buf = io.BytesIO()
 
@@ -24,7 +24,7 @@ def gerar(*, titulo: str, criterios: list[tuple[str, str]], empresas: list[dict]
         canvas.saveState()
         canvas.setFont("Helvetica", 7)
         canvas.setFillColor(colors.HexColor("#555555"))
-        canvas.drawString(12 * mm, 8 * mm, limpar(f"Sindnorte PE{base._sind(sindicato)} · {titulo} · gerado em {agora} por {usuario}"))
+        canvas.drawString(12 * mm, 8 * mm, limpar(f"Sindnorte PE · {titulo} · gerado em {agora} por {usuario}"))
         canvas.drawRightString(PAG[0] - 12 * mm, 8 * mm, f"Página {doc.page}")
         canvas.setStrokeColor(DOURADO); canvas.setLineWidth(1.2)
         canvas.line(12 * mm, PAG[1] - 10 * mm, PAG[0] - 12 * mm, PAG[1] - 10 * mm)
@@ -35,7 +35,7 @@ def gerar(*, titulo: str, criterios: list[tuple[str, str]], empresas: list[dict]
     antes = base.LARGURA
     base.LARGURA = LARG
     try:
-        el: list = base._cabecalho(titulo, agora, usuario, st, sindicato)
+        el: list = base._cabecalho(titulo, agora, usuario, st)
     finally:
         base.LARGURA = antes
     crit = [[Paragraph("<b>Filtros aplicados</b>", st["n"]), ""]] + [[Paragraph(esc(k), st["s"]), Paragraph(esc(v), st["s"])] for k, v in criterios]

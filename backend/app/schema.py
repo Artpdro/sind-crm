@@ -3,7 +3,7 @@ Regras de integridade ficam no BANCO: PK interna, CNPJ UNIQUE, CHECKs, chaves es
 histórico e auditoria imutáveis por trigger."""
 from sqlalchemy.engine import Engine
 
-from app import migracao_v12
+from app import migracao_v13
 
 NOW = "strftime('%Y-%m-%d %H:%M:%f','now')"
 
@@ -567,9 +567,16 @@ INSERT INTO schema_migrations (version) VALUES (10);
 COMMIT;
 """.replace("__NOW__", NOW)  # nosec B608 (constante do código)
 
+# v12 era a versão "multisindicato" (removida). O número fica reservado; a v13 converte quem já a tinha aplicado.
+SCHEMA_V12_SQL = """
+BEGIN;
+INSERT INTO schema_migrations (version) VALUES (12);
+COMMIT;
+"""
+
 MIGRACOES = [(1, SCHEMA_SQL), (2, SCHEMA_V2_SQL), (3, SCHEMA_V3_SQL), (4, SCHEMA_V4_SQL), (5, SCHEMA_V5_SQL), (6, SCHEMA_V6_SQL), (7, SCHEMA_V7_SQL),
              (8, SCHEMA_V8_SQL), (9, SCHEMA_V9_SQL), (10, SCHEMA_V10_SQL), (11, SCHEMA_V11_SQL),
-             (12, migracao_v12.migrar)]  # v12: multitenancy por sindicato (função Python; ver migracao_v12.py)
+             (12, SCHEMA_V12_SQL), (13, migracao_v13.migrar)]  # v13: sistema de um único sindicato (função Python; ver migracao_v13.py)
 
 
 def _backup_antes_de_migrar(drv, engine: Engine, primeira: int) -> None:

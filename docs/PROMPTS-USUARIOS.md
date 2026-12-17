@@ -16,8 +16,8 @@ NÃO PODE (e o servidor deve bloquear mesmo por chamada direta à API): cadastra
 DADOS DA CONTA (pergunte-me o que faltar): nome de usuário (3 a 50 caracteres: letras, números, ponto, hífen ou sublinhado), nome completo, e-mail (opcional).
 
 COMO CRIAR — use apenas o mecanismo seguro do sistema:
- a) Se eu estiver logado como Administrador do sindicato (ou Superadmin): tela "Usuários" → "Novo usuário" → Perfil "Usuário Comum".
- b) No servidor: cd /opt/sindnorte/app/backend && sudo -u sindnorte bash -c 'set -a; . ./.env; set +a; /opt/sindnorte/venv/bin/python -m scripts.admin create-user NOME_DE_USUARIO --perfil comum --sindicato SLUG_DO_SINDICATO --nome "NOME COMPLETO" [--email EMAIL]'
+ a) Se eu estiver logado como Administrador (ou Superadmin): tela "Usuários" → "Novo usuário" → Perfil "Usuário Comum".
+ b) No servidor: cd /opt/sindnorte/app/backend && sudo -u sindnorte bash -c 'set -a; . ./.env; set +a; /opt/sindnorte/venv/bin/python -m scripts.admin create-user NOME_DE_USUARIO --perfil comum --nome "NOME COMPLETO" [--email EMAIL]'
     (o comando pede a senha provisória no terminal; ela deve ter 12+ caracteres com maiúscula, minúscula, número e símbolo, e não conter o nome de usuário).
 
 REGRAS: NUNCA escreva, grave em arquivo, em código, em variável de ambiente ou neste chat nenhuma senha; não use senha fixa nem padrão; não desative a troca de senha no primeiro acesso (não use --sem-troca).
@@ -39,11 +39,11 @@ CUIDADO: este perfil pode apagar dados e mexer em cobranças reais. Crie somente
 DADOS DA CONTA (pergunte-me o que faltar): nome de usuário (3 a 50 caracteres: letras, números, ponto, hífen ou sublinhado), nome completo, e-mail (recomendado, para recuperação de senha).
 
 COMO CRIAR — use apenas o mecanismo seguro do sistema:
- a) Se eu já for Administrador do sindicato (ou Superadmin) logado: tela "Usuários" → "Novo usuário" → Perfil "Administrador" (e, se eu for Superadmin, o Sindicato).
- b) No servidor: cd /opt/sindnorte/app/backend && sudo -u sindnorte bash -c 'set -a; . ./.env; set +a; /opt/sindnorte/venv/bin/python -m scripts.admin create-user NOME_DE_USUARIO --perfil admin --sindicato SLUG_DO_SINDICATO --email EMAIL'  (Administrador de UM sindicato; para o dono do sistema, que vê todos os sindicatos, use create-superadmin NOME_DE_USUARIO --email EMAIL)
+ a) Se eu for Superadmin logado: tela "Usuários" → "Novo usuário" → Perfil "Administrador" (Administradores só podem ser criados por Superadmin).
+ b) No servidor: cd /opt/sindnorte/app/backend && sudo -u sindnorte bash -c 'set -a; . ./.env; set +a; /opt/sindnorte/venv/bin/python -m scripts.admin create-user NOME_DE_USUARIO --perfil admin --email EMAIL'  (Administrador; para o acesso total, use create-superadmin NOME_DE_USUARIO --email EMAIL)
     (primeiro acesso ou emergência; o comando pede a senha no terminal; mínimo 12 caracteres com maiúscula, minúscula, número e símbolo, sem o nome de usuário).
 
 REGRAS: NUNCA escreva, grave ou transmita nenhuma senha neste chat, em arquivos, no código ou em variáveis de ambiente; sem senha padrão; mantenha a troca de senha obrigatória no primeiro acesso para contas criadas por outra pessoa.
 
-VERIFICAÇÃO ao final: python -m scripts.admin list-users deve mostrar a conta com o perfil e o sindicato corretos, ativa; peça-me para entrar e confirmar que vê "Usuários" e "Asaas"; confirme que a ação ficou na auditoria (ação "usuario_criado"). Se houver mais de um administrador, lembre-me de revisar a lista periodicamente e bloquear contas que não forem mais necessárias.
+VERIFICAÇÃO ao final: python -m scripts.admin list-users deve mostrar a conta com o perfil correto, ativa; peça-me para entrar e confirmar que vê "Usuários" e "Asaas"; confirme que a ação ficou na auditoria (ação "usuario_criado"). Se houver mais de um administrador, lembre-me de revisar a lista periodicamente e bloquear contas que não forem mais necessárias.
 ```

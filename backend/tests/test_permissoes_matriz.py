@@ -17,23 +17,21 @@ LIVRES = {  # rotas públicas por desenho (autenticam por outro meio ou ainda n�
     ("POST", "/api/auth/refresh"), ("POST", "/api/auth/change-password"),
     ("POST", "/api/auth/password-reset/request"), ("POST", "/api/auth/password-reset/confirm"),
     ("POST", "/api/asaas/webhook"),  # autenticado por token próprio (testado em test_asaas_clientes)
-    ("POST", "/api/asaas/webhook/{webhook_id}"),  # idem, por conta/sindicato (testado em test_asaas_multiconta)
+    ("POST", "/api/asaas/webhook/{webhook_id}"),  # idem, pela URL com identificador da conta
 }
 # O Usuário Comum REGISTRA (só acrescenta): visita/observação e anexo à própria interação. Comportamento em test_comum_registra.py.
 COMUM_REGISTRA = {("POST", "/api/empresas/{empresa_id}/interacoes"), ("POST", "/api/empresas/{empresa_id}/interacoes/{interacao_id}/anexos")}
-# Rotas exclusivas do superadmin (gerir sindicatos, chaves do Asaas, trocar de sindicato): administrador e comum levam 403.
-SO_SUPER = {"/api/sessao/sindicato"}
+# Rotas exclusivas do superadmin (conta e chaves do Asaas): administrador e comum levam 403.
+SO_SUPER: set[str] = set()
 
 
 def _so_super(path):
-    if path.endswith("/asaas/webhook"):   # exceção por desenho: o admin registra o aviso da conta do PRÓPRIO sindicato
+    if path.endswith("/asaas/webhook"):   # exceção por desenho: o admin registra o aviso (webhook) da conta do Asaas
         return False
-    return path.startswith("/api/sindicatos") or path in SO_SUPER
+    return path.startswith("/api/asaas/conta") or path in SO_SUPER
 
 
 def _corpo(m, path):
-    if path == "/api/sessao/sindicato":
-        return {"sindicato_id": 1}   # corpo válido: a recusa tem de vir da autorização, não da validação
     return {} if m != "GET" else None
 # Rotas de leitura que, por conterem dados técnicos/administrativos, são só do administrador.
 LEITURA_SO_ADMIN = {"/api/users", "/api/importacoes", "/api/asaas/status", "/api/asaas/ignorados", "/api/asaas/falhas",
@@ -86,10 +84,10 @@ def test_administrador_passa_pela_autorizacao(login, m, path):
     if path.endswith("/logout"):
         pytest.skip()
     if _so_super(path):
-        # administrador de sindicato NÃO passa aqui; quem passa é o superadmin
+        # administrador NÃO passa aqui; quem passa é o superadmin
         c, h = login("adm", "admin")
         r = c.request(m, _url(path), json=_corpo(m, path), headers=h)
-        assert r.status_code == 403, f"{m} {path} -> {r.status_code}: administrador de sindicato não pode (só superadmin)"
+        assert r.status_code == 403, f"{m} {path} -> {r.status_code}: administrador não pode (só superadmin)"
         c, h = login("sup", "superadmin")
     else:
         c, h = login("adm", "admin")
@@ -110,7 +108,7 @@ def test_papel_desconhecido_nao_tem_nenhuma_permissao():
         assert not permissions.tem("operador", perm) and not permissions.tem(None, perm) and not permissions.tem("", perm)
     assert permissions.tem("comum", permissions.Perm.EXPORTAR) and not permissions.tem("comum", permissions.Perm.ESCREVER)
     assert permissions.tem("comum", permissions.Perm.REGISTRAR) and not permissions.tem("comum", permissions.Perm.ADMINISTRAR)
-    # administrador de sindicato tem tudo, menos o que é global (sindicatos e chaves do Asaas)
-    assert all(permissions.tem("admin", p) for p in permissions.Perm if p is not permissions.Perm.GLOBAL)
-    assert not permissions.tem("admin", permissions.Perm.GLOBAL) and not permissions.tem("comum", permissions.Perm.GLOBAL)
+    # administrador tem tudo, menos as configurações (conta e chaves do Asaas)
+    assert all(permissions.tem("admin", p) for p in permissions.Perm if p is not permissions.Perm.CONFIGURAR)
+    assert not permissions.tem("admin", permissions.Perm.CONFIGURAR) and not permissions.tem("comum", permissions.Perm.CONFIGURAR)
     assert all(permissions.tem("superadmin", p) for p in permissions.Perm)

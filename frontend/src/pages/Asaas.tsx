@@ -52,12 +52,12 @@ export default function Asaas() {
 
   return (
     <section>
-      <h1>Integração com o Asaas{user?.sindicato ? ` — ${user.sindicato.nome}` : ""}</h1>
-      <p className="muted">Esta é a conta do Asaas do sindicato em que você está trabalhando. Cada sindicato tem a sua própria conta; os dados de um nunca aparecem no outro.</p>
+      <h1>Integração com o Asaas</h1>
+      <p className="muted">Esta é a conta do Asaas do sindicato.</p>
       {err && <p role="alert" className="error">{err}</p>}{msg && <p role="status" className="ok-msg">{msg}</p>}
       <ol className="passos" aria-label="Como está a ligação com o Asaas">
         <li><span className={"marca " + (s.configurado ? "ok" : "pendente")}>{s.configurado ? "✓" : "1"}</span><div><strong>Ligação com o Asaas</strong><br />
-          <span className="muted">{s.configurado ? "Pronta: o sistema já consegue conversar com o Asaas." : (super_ ? <>Ainda não liberada. Cadastre a chave do Asaas deste sindicato na tela <Link to="/sindicatos">Sindicatos</Link>.</> : "Ainda não liberada. Peça ao superadministrador para cadastrar a chave do Asaas deste sindicato.")}</span></div></li>
+          <span className="muted">{s.configurado ? "Pronta: o sistema já consegue conversar com o Asaas." : (super_ ? <>Ainda não liberada. Cadastre a chave do Asaas na tela <Link to="/configuracoes">Configurações</Link>.</> : "Ainda não liberada. Peça ao superadministrador para cadastrar a chave do Asaas deste sindicato.")}</span></div></li>
         <li><span className={"marca " + (s.empresas_vinculadas > 0 ? "ok" : "pendente")}>{s.empresas_vinculadas > 0 ? "✓" : "2"}</span><div><strong>Empresas trazidas do Asaas</strong><br />
           <span className="muted">{s.empresas_vinculadas > 0 ? `${s.empresas_vinculadas} empresa(s) já ligada(s) ao Asaas.` : "Clique em “Atualizar tudo agora” abaixo."}</span></div></li>
         <li><span className={"marca " + (s.eventos_recebidos > 0 ? "ok" : "")}>{s.eventos_recebidos > 0 ? "✓" : "3"}</span><div><strong>Aviso imediato de pagamento (opcional)</strong><br />
@@ -65,7 +65,7 @@ export default function Asaas() {
       </ol>
       <div className="grid2">
         <article className="card"><h2>Como está agora</h2><dl>
-          <dt>Acesso ao Asaas</dt><dd>{s.configurado ? "Liberado" : <span className="error">Não liberado — {super_ ? "cadastre a chave na tela Sindicatos" : "peça ao superadministrador para cadastrar a chave"}</span>}</dd>
+          <dt>Acesso ao Asaas</dt><dd>{s.configurado ? "Liberado" : <span className="error">Não liberado — {super_ ? "cadastre a chave na tela Configurações" : "peça ao superadministrador para cadastrar a chave"}</span>}</dd>
           <dt>Modo</dt><dd><span className="badge" style={{ background: s.ambiente === "producao" ? "#2f6b3f" : "#84662f" }}>{s.ambiente === "producao" ? "Valendo (cobranças reais)" : "Teste (não cobra de verdade)"}</span></dd>
           <dt>Empresas ligadas ao Asaas</dt><dd>{s.empresas_vinculadas}</dd><dt>Cobranças guardadas aqui</dt><dd>{s.cobrancas}</dd>
           <dt>Atualização automática</dt><dd>{s.sync_automatica_minutos > 0 ? `a cada ${Math.max(s.sync_automatica_minutos, 5)} minutos` : "desligada"}</dd></dl>

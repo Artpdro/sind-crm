@@ -173,10 +173,10 @@ def test_processar_empresa_usa_cnefe_antes_do_osm_e_grava_fonte(base, owner_engi
         def buscar(self, *a, **k):
             raise AssertionError("não deveria consultar o OpenStreetMap")
     with owner_engine.connect() as db:
-        i = db.execute(text("INSERT INTO empresas (sindicato_id, nome, rua, numero, numero_base, bairro, cidade, estado, cep) "
-                            "VALUES (1, 'A', 'Rua Doutor Luís Ignácio de Andrade Lima', '1205', 1205, 'Janga', 'Paulista', 'PE', '53407000') RETURNING id")).scalar_one()
+        i = db.execute(text("INSERT INTO empresas (nome, rua, numero, numero_base, bairro, cidade, estado, cep) "
+                            "VALUES ('A', 'Rua Doutor Luís Ignácio de Andrade Lima', '1205', 1205, 'Janga', 'Paulista', 'PE', '53407000') RETURNING id")).scalar_one()
         db.commit()
-        assert svc.processar_empresa(db, 1, NaoDeveChamar(), i) == "localizado"
+        assert svc.processar_empresa(db, NaoDeveChamar(), i) == "localizado"
         r = db.execute(text("SELECT latitude, geocode_precisao, geocode_fonte, geocode_erro FROM empresas WHERE id=:i"), {"i": i}).one()
     assert tuple(r) == (-7.912, "endereco", "cnefe", None)
 
@@ -192,9 +192,9 @@ def test_rua_fora_do_cnefe_cai_no_osm(base, owner_engine):
             return Resposta([{"lat": "-7.94", "lon": "-34.87", "place_rank": 30, "address": {"house_number": "3", "city": "Paulista", "ISO3166-2-lvl4": "BR-PE"}}])
     geo = Geo()
     with owner_engine.connect() as db:
-        i = db.execute(text("INSERT INTO empresas (sindicato_id, nome, rua, numero, numero_base, cidade, estado) VALUES (1, 'B', 'Rua Inventada', '3', 3, 'Paulista', 'PE') RETURNING id")).scalar_one()
+        i = db.execute(text("INSERT INTO empresas (nome, rua, numero, numero_base, cidade, estado) VALUES ('B', 'Rua Inventada', '3', 3, 'Paulista', 'PE') RETURNING id")).scalar_one()
         db.commit()
-        assert svc.processar_empresa(db, 1, geo, i) == "localizado"
+        assert svc.processar_empresa(db, geo, i) == "localizado"
         assert db.execute(text("SELECT geocode_fonte FROM empresas WHERE id=:i"), {"i": i}).scalar_one() == "osm"
     assert geo.n >= 1
 

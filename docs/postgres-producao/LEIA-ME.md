@@ -1,4 +1,4 @@
-> **DESATUALIZADO:** este esquema é anterior ao multi-sindicato (migração v12). Use só como referência histórica.
+> **DESATUALIZADO:** este esquema é anterior à migração v12/v13 (remoção do multisindicato). Use só como referência histórica.
 
 > **Plano antigo, desatualizado.** O sistema em produção usa SQLite em VPS (ver `docs/IMPLANTACAO-HOSTINGER.md`). Este esquema não tem as tabelas do Asaas, anexos nem os perfis `admin`/`comum`.
 

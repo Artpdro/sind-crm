@@ -60,8 +60,7 @@ def test_sem_telas_compiladas_avisa(client, tmp_path):
 
 
 def test_cli_cria_usuario_com_perfil_e_login(client, owner_engine):
-    admin.criar_usuario("maria.op", "Outra-Senha-456", "admin", "maria@ex.com", "Maria", trocar_senha=False,
-                        sindicato="sindicato-teste")
+    admin.criar_usuario("maria.op", "Outra-Senha-456", "admin", "maria@ex.com", "Maria", trocar_senha=False)
     r = client.post("/api/auth/login", json={"username": "maria.op", "password": "Outra-Senha-456"})
     assert r.status_code == 200 and r.json()["user"]["role"] == "admin"
     with owner_engine.begin() as db:
@@ -69,7 +68,7 @@ def test_cli_cria_usuario_com_perfil_e_login(client, owner_engine):
 
 
 def test_cli_exige_troca_de_senha_por_padrao(owner_engine):
-    admin.criar_usuario("vis.um", "Senha-Forte-789", "comum", sindicato="sindicato-teste")
+    admin.criar_usuario("vis.um", "Senha-Forte-789", "comum")
     with owner_engine.begin() as db:
         assert db.execute(text("SELECT must_change_password FROM users WHERE username = 'vis.um'")).scalar_one() == 1
 
@@ -93,13 +92,9 @@ def test_cli_nao_duplica_usuario_nem_email():
         admin.criar_usuario("ana2", "Senha-Forte-123", "superadmin", "ANA@ex.com")
 
 
-def test_cli_valida_sindicato_e_perfil():
-    with pytest.raises(admin.ErroUsuario, match="Informe o sindicato"):
-        admin.criar_usuario("pedro", "Senha-Forte-123", "admin")
-    with pytest.raises(admin.ErroUsuario, match="não pertence"):
-        admin.criar_usuario("pedro", "Senha-Forte-123", "superadmin", sindicato="sindicato-teste")
-    with pytest.raises(admin.ErroUsuario, match="não encontrado"):
-        admin.criar_usuario("pedro", "Senha-Forte-123", "comum", sindicato="nao-existe")
+def test_cli_valida_perfil():
+    with pytest.raises(admin.ErroUsuario, match="Perfil inválido"):
+        admin.criar_usuario("pedro", "Senha-Forte-123", "chefe")
 
 
 def test_cli_nao_desativa_unico_admin_e_desativar_bloqueia_login(client):

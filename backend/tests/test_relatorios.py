@@ -20,7 +20,7 @@ def uid(db, nome="ana"):
 
 
 def interacao(db, empresa_id, usuario_id, tipo="ligacao", desc="Contato feito", quando="2026-10-10 15:00:00.000"):
-    db.execute(text("INSERT INTO interacoes (sindicato_id, empresa_id, usuario_id, tipo, descricao, data_interacao) VALUES (1, :e, :u, :t, :d, :q)"),
+    db.execute(text("INSERT INTO interacoes (empresa_id, usuario_id, tipo, descricao, data_interacao) VALUES (:e, :u, :t, :d, :q)"),
                {"e": empresa_id, "u": usuario_id, "t": tipo, "d": desc, "q": quando})
 
 

@@ -262,9 +262,9 @@ def segredo_app(monkeypatch):
     monkeypatch.setattr(get_settings(), "app_secret_key", "k" * 16 + "teste-segredo-mestre-do-app" + "z" * 8)
 
 
-def gravar_conta(engine, sindicato_id=1, chave=CHAVE, ambiente="sandbox", token=None, email=None, minutos=30) -> str:
-    """Cria a conta Asaas (cifrada) do sindicato, como o PUT /api/sindicatos/{id}/asaas faria. Devolve o webhook_id."""
-    from app.modules.sindicatos import contas
+def gravar_conta(engine, chave=CHAVE, ambiente="sandbox", token=None, email=None, minutos=30) -> str:
+    """Grava a conta Asaas (cifrada), como o PUT /api/asaas/conta faria. Devolve o webhook_id."""
+    from app.modules.asaas import conta as contas
     with engine.begin() as db:
-        contas.gravar_conta(db, sindicato_id, api_key=chave, ambiente=ambiente, webhook_token=token, webhook_email=email, sync_auto_minutos=minutos)
-        return db.execute(text("SELECT webhook_id FROM asaas_contas WHERE sindicato_id = :s"), {"s": sindicato_id}).scalar_one()
+        contas.gravar_conta(db, api_key=chave, ambiente=ambiente, webhook_token=token, webhook_email=email, sync_auto_minutos=minutos)
+        return db.execute(text("SELECT webhook_id FROM asaas_contas WHERE id = 1")).scalar_one()

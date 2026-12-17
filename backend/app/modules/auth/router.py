@@ -26,20 +26,9 @@ def _too_many() -> HTTPException:
     return HTTPException(status_code=429, detail="Muitas tentativas. Aguarde alguns minutos.", headers={"Retry-After": "300"})
 
 
-def _user_payload(u, sindicato: dict | None = None) -> dict:
+def _user_payload(u) -> dict:
     return {"id": u["id"], "username": u["username"], "role": u["role"],
-            "full_name": u.get("full_name"), "must_change_password": bool(u["must_change_password"]),
-            "sindicato": sindicato}  # sindicato em que a pessoa trabalha agora (superadmin: o ativo; pode ser nulo)
-
-
-def _sindicato_do_login(db: Connection, u) -> tuple[dict | None, bool]:
-    """(sindicato a mostrar/ativar, pode entrar?). Admin/comum só entram com sindicato ATIVO. Superadmin entra sempre;
-    se existe um único sindicato ativo, já nasce nele (senão escolhe no seletor)."""
-    if u["role"] == "superadmin":
-        ativos = db.execute(text("SELECT id, nome, slug FROM sindicatos WHERE ativo = 1 ORDER BY id LIMIT 2")).mappings().all()
-        return (dict(ativos[0]) if len(ativos) == 1 else None), True
-    s = db.execute(text("SELECT id, nome, slug FROM sindicatos WHERE id = :i AND ativo = 1"), {"i": u["sindicato_id"]}).mappings().first()
-    return (dict(s) if s else None), s is not None
+            "full_name": u.get("full_name"), "must_change_password": bool(u["must_change_password"])}
 
 
 @router.post("/login")
@@ -57,16 +46,13 @@ def login(body: LoginIn, request: Request, response: Response, db: Connection = 
     # Sempre executa uma verificação Argon2 (mesmo custo com usuário inexistente/bloqueado).
     ok = verify_password(user["password_hash"] if user else DUMMY_HASH, body.password)
 
-    sindicato, pode_entrar = _sindicato_do_login(db, user) if user else (None, False)
-    if not user or not user["is_active"] or locked or not ok or not pode_entrar:
+    if not user or not user["is_active"] or locked or not ok:
         if user and user["is_active"] and not locked:
             fails = user["failed_attempts"] + 1
             lock = timeutil.now(minutes=LOCK_MINUTES) if fails >= MAX_FAILS else user["locked_until"]
             db.execute(text("UPDATE users SET failed_attempts = :f, locked_until = :l WHERE id = :i"),
                        {"f": fails, "l": lock, "i": user["id"]})
-        motivo = {"sem_sindicato": True} if (user and ok and not pode_entrar) else None  # senha certa, mas sindicato inativo/ausente
-        audit.record(db, request, "login_falha", user_id=user["id"] if user else None, username=uname, details=motivo,
-                     sindicato_id=user["sindicato_id"] if user else None)
+        audit.record(db, request, "login_falha", user_id=user["id"] if user else None, username=uname)
         db.commit()
         raise HTTPException(status_code=401, detail=GENERIC_LOGIN_ERROR)  # mesma resposta em todos os casos
 
@@ -79,12 +65,12 @@ def login(body: LoginIn, request: Request, response: Response, db: Connection = 
                    {"h": hash_password(body.password), "i": user["id"]})
     db.execute(text("UPDATE users SET failed_attempts = 0, locked_until = NULL, last_login_at = :now WHERE id = :i"),
                {"i": user["id"], "now": timeutil.now()})
-    token, csrf = sessions.create_session(db, request, user["id"], sindicato_ativo_id=sindicato["id"] if user["role"] == "superadmin" and sindicato else None)
-    audit.record(db, request, "login", user_id=user["id"], username=user["username"], sindicato_id=sindicato["id"] if sindicato else None)
+    token, csrf = sessions.create_session(db, request, user["id"])
+    audit.record(db, request, "login", user_id=user["id"], username=user["username"])
     db.commit()
     sessions.set_cookie(response, token)
     response.headers["Cache-Control"] = "no-store"
-    return {"user": _user_payload(dict(user), sindicato), "csrf_token": csrf}
+    return {"user": _user_payload(dict(user)), "csrf_token": csrf}
 
 
 @router.post("/logout", status_code=204)
@@ -102,9 +88,8 @@ def logout(request: Request, response: Response, db: Connection = Depends(get_db
 
 @router.get("/me")
 def me(request: Request, user=Depends(sessions.current_user_allow_pending)):
-    sind = {"id": user.sindicato_id, "nome": user.sindicato_nome, "slug": user.sindicato_slug} if user.sindicato_id else None
     return {"user": {"id": user.user_id, "username": user.username, "role": user.role,
-                     "must_change_password": user.must_change_password, "sindicato": sind},
+                     "must_change_password": user.must_change_password},
             "csrf_token": user.csrf_token}
 
 
@@ -116,8 +101,8 @@ def refresh(request: Request, response: Response, user=Depends(sessions.current_
     s = get_settings()
     token, csrf = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
     db.execute(
-        text("INSERT INTO sessions (user_id, token_hash, csrf_token, ip, user_agent, created_at, last_seen_at, expires_at, sindicato_ativo_id) "
-             "SELECT user_id, :h, :c, :ip, user_agent, created_at, :now, expires_at, sindicato_ativo_id FROM sessions WHERE id = :i"),
+        text("INSERT INTO sessions (user_id, token_hash, csrf_token, ip, user_agent, created_at, last_seen_at, expires_at) "
+             "SELECT user_id, :h, :c, :ip, user_agent, created_at, :now, expires_at FROM sessions WHERE id = :i"),
         {"h": hashlib.sha256(token.encode()).hexdigest(), "c": csrf, "ip": client_ip(request), "i": user.session_id,
          "now": timeutil.now()},
     )

@@ -82,15 +82,9 @@ def _estilos():
     }
 
 
-def _sind(sindicato: str | None) -> str:
-    return f" · {sindicato}" if sindicato else ""
-
-
-def _cabecalho(titulo: str, agora: str, usuario: str, st, sindicato: str | None = None) -> list:
+def _cabecalho(titulo: str, agora: str, usuario: str, st) -> list:
     """Logomarca à esquerda e título à direita (se o arquivo da logo faltar, só o título)."""
     textos = [Paragraph(esc(titulo), st["h1"])]
-    if sindicato:
-        textos.append(Paragraph(esc(f"Sindicato: {sindicato}"), st["muted"]))
     textos.append(Paragraph(esc(f"Gerado em {agora} por {usuario}"), st["muted"]))
     if not LOGO.is_file():
         return textos + [Spacer(1, 4)]
@@ -239,7 +233,7 @@ def _bloco_empresa(n: int, e: dict, st) -> list:
     return [Paragraph(str(n), st["s"]), col1, col2, col3, col4]
 
 
-def gerar(*, titulo: str, criterios: list[tuple[str, str]], resumo: dict, empresas: list[dict], usuario: str, agora: str, base=None, aviso_mapa: str | None = None, sindicato: str | None = None) -> bytes:
+def gerar(*, titulo: str, criterios: list[tuple[str, str]], resumo: dict, empresas: list[dict], usuario: str, agora: str, base=None, aviso_mapa: str | None = None) -> bytes:
     st = _estilos()
     buf = io.BytesIO()
 
@@ -247,7 +241,7 @@ def gerar(*, titulo: str, criterios: list[tuple[str, str]], resumo: dict, empres
         canvas.saveState()
         canvas.setFont("Helvetica", 7)
         canvas.setFillColor(colors.HexColor("#555555"))
-        canvas.drawString(15 * mm, 9 * mm, limpar(f"Sindnorte PE{_sind(sindicato)} · gerado em {agora} por {usuario}"))
+        canvas.drawString(15 * mm, 9 * mm, limpar(f"Sindnorte PE · gerado em {agora} por {usuario}"))
         canvas.drawRightString(A4[0] - 15 * mm, 9 * mm, f"Página {doc.page}")
         canvas.setStrokeColor(DOURADO)
         canvas.setLineWidth(1.2)
@@ -256,7 +250,7 @@ def gerar(*, titulo: str, criterios: list[tuple[str, str]], resumo: dict, empres
 
     doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=15 * mm, rightMargin=15 * mm, topMargin=17 * mm, bottomMargin=15 * mm,
                             title=limpar(titulo), author="Sindnorte PE", subject="Relatório de empresas")
-    el: list = _cabecalho(titulo, agora, usuario, st, sindicato)
+    el: list = _cabecalho(titulo, agora, usuario, st)
     crit = [[Paragraph("<b>Critérios da busca</b>", st["n"]), ""]] + [[Paragraph(esc(k), st["s"]), Paragraph(esc(v), st["s"])] for k, v in criterios]
     if not criterios:
         crit.append([Paragraph("Todas as empresas", st["s"]), Paragraph("Nenhum filtro aplicado.", st["s"])])
@@ -293,7 +287,7 @@ def _tabela_resumo(titulo: str, linhas: list[tuple[str, int]], st, larg: float) 
     return t
 
 
-def gerar_atividades(*, titulo: str, criterios: list[tuple[str, str]], resumo: dict, atividades: list[dict], usuario: str, agora: str, truncado: bool, sindicato: str | None = None) -> bytes:
+def gerar_atividades(*, titulo: str, criterios: list[tuple[str, str]], resumo: dict, atividades: list[dict], usuario: str, agora: str, truncado: bool) -> bytes:
     """Relatório por período, com base nas interações (atividades) registradas: resumo por tipo/responsável/dia + lista cronológica."""
     st = _estilos()
     buf = io.BytesIO()
@@ -302,7 +296,7 @@ def gerar_atividades(*, titulo: str, criterios: list[tuple[str, str]], resumo: d
         canvas.saveState()
         canvas.setFont("Helvetica", 7)
         canvas.setFillColor(colors.HexColor("#555555"))
-        canvas.drawString(15 * mm, 9 * mm, limpar(f"Sindnorte PE{_sind(sindicato)} · gerado em {agora} por {usuario}"))
+        canvas.drawString(15 * mm, 9 * mm, limpar(f"Sindnorte PE · gerado em {agora} por {usuario}"))
         canvas.drawRightString(A4[0] - 15 * mm, 9 * mm, f"Página {doc.page}")
         canvas.setStrokeColor(DOURADO)
         canvas.setLineWidth(1.2)
@@ -311,7 +305,7 @@ def gerar_atividades(*, titulo: str, criterios: list[tuple[str, str]], resumo: d
 
     doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=15 * mm, rightMargin=15 * mm, topMargin=17 * mm, bottomMargin=15 * mm,
                             title=limpar(titulo), author="Sindnorte PE", subject="Relatório de atividades")
-    el: list = _cabecalho(titulo, agora, usuario, st, sindicato)
+    el: list = _cabecalho(titulo, agora, usuario, st)
     crit = [[Paragraph("<b>Critérios do relatório</b>", st["n"]), ""]] + [[Paragraph(esc(k), st["s"]), Paragraph(esc(v), st["s"])] for k, v in criterios]
     t = Table(crit, colWidths=[38 * mm, LARGURA - 38 * mm])
     t.setStyle(TableStyle([("SPAN", (0, 0), (1, 0)), ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#e4edf6")), ("GRID", (0, 0), (-1, -1), 0.3, colors.HexColor("#cbd8e5")),
@@ -371,7 +365,7 @@ def _tabela_dados(linhas: list[tuple[str, str]], st) -> Table:
     return t
 
 
-def gerar_ficha(*, cnpj: str, receita: dict | None, receita_status: str, empresa: dict | None, interacoes: list[dict], usuario: str, agora: str, sindicato: str | None = None) -> bytes:
+def gerar_ficha(*, cnpj: str, receita: dict | None, receita_status: str, empresa: dict | None, interacoes: list[dict], usuario: str, agora: str) -> bytes:
     """Ficha da empresa pesquisada na aba Consultar: situação na Receita Federal + cadastro no sistema + últimas interações.
     receita_status: ok | nao_encontrado | indisponivel | desligada."""
     st = _estilos()
@@ -381,7 +375,7 @@ def gerar_ficha(*, cnpj: str, receita: dict | None, receita_status: str, empresa
         canvas.saveState()
         canvas.setFont("Helvetica", 7)
         canvas.setFillColor(colors.HexColor("#555555"))
-        canvas.drawString(15 * mm, 9 * mm, limpar(f"Sindnorte PE{_sind(sindicato)} · gerado em {agora} por {usuario}"))
+        canvas.drawString(15 * mm, 9 * mm, limpar(f"Sindnorte PE · gerado em {agora} por {usuario}"))
         canvas.drawRightString(A4[0] - 15 * mm, 9 * mm, f"Página {doc.page}")
         canvas.setStrokeColor(DOURADO)
         canvas.setLineWidth(1.2)
@@ -391,7 +385,7 @@ def gerar_ficha(*, cnpj: str, receita: dict | None, receita_status: str, empresa
     titulo = f"Consulta de empresa — CNPJ {cnpj_fmt(cnpj)}"
     doc = SimpleDocTemplate(buf, pagesize=A4, leftMargin=15 * mm, rightMargin=15 * mm, topMargin=17 * mm, bottomMargin=15 * mm,
                             title=limpar(titulo), author="Sindnorte PE", subject="Consulta de empresa")
-    el: list = _cabecalho(titulo, agora, usuario, st, sindicato)
+    el: list = _cabecalho(titulo, agora, usuario, st)
 
     el.append(Paragraph("Situação na Receita Federal", st["h2"]))
     if receita_status == "ok" and receita:

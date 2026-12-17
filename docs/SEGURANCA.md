@@ -2,38 +2,29 @@
 
 Sistema: gestão e mapa de empresas do Sindnorte (FastAPI + SQLite + React). Este documento diz **o que está protegido, por qual mecanismo, qual teste prova, e o que ficou de fora**. Última revisão: preparação para produção (dezembro/2026).
 
-## 0. Sindicatos (multi-tenant) e perfis
+## 0. Plataforma de um único sindicato e perfis
 
-O sistema atende **vários sindicatos no mesmo servidor, com isolamento total**: cada sindicato tem as próprias empresas, grupos, situações/portes/tipos, campos personalizados, interações, anexos, importações, mapa, dashboard, relatórios, exportações, auditoria e **conta própria do Asaas**. O mesmo CNPJ pode existir em sindicatos diferentes (a unicidade é por sindicato).
+O sistema atende **um único sindicato**. Não há seleção de sindicato, isolamento entre sindicatos nem coluna `sindicato_id`: o modo multisindicato foi removido (migração v13).
 
-**Regras que não têm exceção (todas com teste):**
-- O `sindicato_id` **nunca vem do cliente**: sai da sessão. Enviá-lo no corpo é recusado (422) e na query é ignorado.
-- **Falha fechada**: usuário sem sindicato, ou de sindicato inativo, não recebe nada; desativar um sindicato derruba as sessões na hora e impede novo login.
-- Objeto de outro sindicato responde **404** (nunca 403, para não revelar que existe).
-- Defesa em profundidade no banco: chaves compostas e gatilhos recusam vínculo entre registros de sindicatos diferentes, mesmo que uma rota futura tenha bug.
-- `tests/test_isolamento_multitenant.py` percorre **todas as rotas**: cada uma precisa estar classificada (ESCOPADA / GLOBAL_SUPER / PUBLICA) e a classificação é conferida contra o que a rota realmente exige; rota nova sem classificação **faz o teste falhar**. Depois um admin do sindicato A chama cada rota escopada com ids do B: nada de B aparece, a resposta é 404 e o banco de B não muda um byte.
+**Chave do Asaas:** uma só conta, no banco, **cifrada com AES-256-GCM** (chave derivada de `APP_SECRET_KEY` por HKDF; nonce aleatório; o contexto da cifra inclui a finalidade, então um valor copiado de uma coluna para outra não abre). A API devolve só os 4 últimos caracteres; chave e token do webhook nunca vão para resposta, log ou auditoria. A chave é conferida no Asaas **antes** de ser gravada. Webhook: `/api/asaas/webhook/<código-da-conta>` com token próprio; código errado, token errado ou conta inativa dão a **mesma** resposta 404.
 
-**Chaves do Asaas:** uma por sindicato, no banco, **cifradas com AES-256-GCM** (chave derivada de `APP_SECRET_KEY` por HKDF; nonce aleatório; o contexto da cifra inclui sindicato e finalidade, então um valor copiado de uma linha para outra não abre). A API devolve só os 4 últimos caracteres; chave e token do webhook nunca vão para resposta, log ou auditoria. A chave é conferida no Asaas **antes** de ser gravada. Webhook por conta: `/api/asaas/webhook/<código-da-conta>` com token próprio; código errado, token errado ou conta inativa dão a **mesma** resposta 404.
-
-Três perfis. A regra vive em `backend/app/security/permissions.py` e `security/tenant.py`; o servidor confere **a cada requisição, lendo o perfil e o sindicato no banco**.
+Três perfis. A regra vive em `backend/app/security/permissions.py`; o servidor confere **a cada requisição, lendo o perfil no banco**.
 
 | Capacidade | Usuário Comum (`comum`) | Administrador (`admin`) | Superadmin (`superadmin`) |
 |---|---|---|---|
-| Ver dados do **seu** sindicato; exportar lista/resumo (Excel/PDF) | sim | sim | sim (do sindicato ativo) |
+| Ver dados; exportar lista/resumo (Excel/PDF) | sim | sim | sim |
 | **Registrar** visita/observação (tipo “outro”) e anexar foto/arquivo à própria interação | **sim** | sim | sim |
 | Mudar a **situação** da empresa (pela interação) | **não (403)** | sim | sim |
 | Cadastrar/editar/excluir empresas; remover anexos; importar; boletos | **não (403)** | sim | sim |
-| Sincronizar o Asaas e registrar o aviso imediato **da conta do seu sindicato** | **não (403)** | sim | sim |
-| Ver/cadastrar/trocar a **chave** do Asaas | **não** | **não** | sim |
-| Usuários do **seu** sindicato (nunca superadmin) | **não** | sim | todos |
-| Criar/editar/desativar sindicatos; escolher o sindicato ativo | **não** | **não** | sim |
-
-O superadmin não pertence a nenhum sindicato: trabalha em **um sindicato ativo por vez** (seletor no topo; trocar recarrega a tela inteira). Sem sindicato ativo, as rotas de dados respondem 409 “Selecione um sindicato para continuar.”.
+| Sincronizar o Asaas e registrar o aviso imediato (webhook) | **não (403)** | sim | sim |
+| Ver/cadastrar/trocar a **conta e a chave** do Asaas (Configurações) | **não** | **não** | sim |
+| Usuários comuns (criar, editar, bloquear) | **não** | sim | sim |
+| Administradores e superadministradores | **não** | **não (nem enxerga)** | sim |
 
 Garantias (todas com teste automatizado):
 - O bloqueio é **no servidor**: esconder botão na tela é só conforto; chamar a API direto também retorna 403.
-- `test_permissoes_matriz.py` **percorre todas as rotas da aplicação**: sem login → 401; Usuário Comum → 403 em toda rota que altera dados ou é só de administrador; rotas só do superadmin devolvem 403 ao administrador de sindicato; ao superadmin, nunca. Rota nova sem permissão declarada reprova o teste.
-- Ninguém altera o próprio perfil, sindicato ou situação nem se exclui; o **último superadmin ativo** não pode ser rebaixado, bloqueado ou excluído; mudar perfil, sindicato ou bloquear encerra as sessões da pessoa; perfil desconhecido não tem nenhum acesso.
+- `test_permissoes_matriz.py` **percorre todas as rotas da aplicação**: sem login → 401; Usuário Comum → 403 em toda rota que altera dados ou é só de administrador; rotas só do superadmin devolvem 403 ao administrador; ao superadmin, nunca. `test_hierarquia_e_conta.py` cobre a hierarquia dos três níveis. Rota nova sem permissão declarada reprova o teste.
+- Ninguém altera o próprio perfil ou situação nem se exclui; o **último superadmin ativo** não pode ser rebaixado, bloqueado ou excluído; mudar perfil ou bloquear encerra as sessões da pessoa; perfil desconhecido não tem nenhum acesso.
 - Contas com histórico não são apagadas (só bloqueadas), para preservar a auditoria. Criação, mudança de perfil, bloqueio, redefinição de senha, exclusão, exportações e acessos negados ficam no registro de auditoria.
 - Senhas: Argon2id, política mínima (12+ caracteres, maiúscula, minúscula, número, símbolo), troca obrigatória após criação/redefinição por outra pessoa, bloqueio por tentativas, limite de taxa por IP.
 - Exportações (Excel/PDF): limite de taxa, auditadas; no Excel todo texto entra como texto literal (sem risco de fórmula injetada).
@@ -77,7 +68,7 @@ Garantias (todas com teste automatizado):
 | Sem HTTPS na máquina local | `http://localhost` é aceitável só no próprio computador | em rede/servidor: proxy HTTPS (Caddy/Nginx), `COOKIE_SECURE=true`, `APP_ENV=production` (o sistema recusa subir sem isso) |
 | Sem autenticação em dois fatores | senha forte + bloqueio, mas sem 2FA | recomendado antes de expor na internet |
 | Backups e banco sem criptografia própria | o SQLite é um arquivo comum | criptografia de disco (BitLocker/LUKS); backup em local controlado |
-| Um único servidor / SQLite, vários sindicatos no mesmo arquivo | o isolamento é lógico (coluna `sindicato_id` + testes + gatilhos), não físico; sem alta disponibilidade | `docs/postgres-producao/` é só **referência histórica e está DESATUALIZADO** (anterior ao multi-sindicato); se for migrar para PostgreSQL, parta do esquema v12 e considere *row-level security* |
+| Um único servidor / SQLite | sem alta disponibilidade | `docs/postgres-producao/` é só **referência histórica e está DESATUALIZADO** (anterior à v12/v13); se for migrar para PostgreSQL, parta do esquema atual (v13) |
 | `APP_SECRET_KEY` | quem tiver o `.env` **e** o banco lê as chaves do Asaas; se a chave for perdida, as chaves guardadas ficam ilegíveis | guarde cópia separada dos backups, permissão 600 no `.env`; para trocar, cadastre as chaves de novo pela tela Sindicatos |
 | Geração de PDF pode segurar um processo por até ~25 s (download de blocos) | limitada por usuário (30/h) e cache de blocos | em muitos usuários simultâneos, aumente workers ou desligue `PDF_MAPA_RUAS` |
 | Precisão da localização depende do CNEFE/OSM | endereços novos ou mal escritos caem em "estimada"/"revisão" | revisão humana + correção manual (já prevista) |

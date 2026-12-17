@@ -31,26 +31,21 @@ class SessionUser:
     username: str
     role: str
     must_change_password: bool
-    # Sindicato em que a pessoa trabalha AGORA: o dela (admin/comum) ou o ativo na sessão (superadmin). Nunca vem do cliente.
-    sindicato_id: int | None = None
-    sindicato_nome: str | None = None
-    sindicato_slug: str | None = None
 
 
-def create_session(db: Connection, request: Request, user_id: int, absolute_expiry_sql: str | None = None,
-                   sindicato_ativo_id: int | None = None) -> tuple[str, str]:
+def create_session(db: Connection, request: Request, user_id: int, absolute_expiry_sql: str | None = None) -> tuple[str, str]:
     """Sempre gera token NOVO (evita session fixation). Retorna (token, csrf)."""
     s = get_settings()
     token, csrf = secrets.token_urlsafe(32), secrets.token_urlsafe(32)
     db.execute(
         text(
-            "INSERT INTO sessions (user_id, token_hash, csrf_token, ip, user_agent, created_at, last_seen_at, expires_at, sindicato_ativo_id) "
-            "VALUES (:u, :h, :c, :ip, :ua, :now, :now, :exp, :sa)"
+            "INSERT INTO sessions (user_id, token_hash, csrf_token, ip, user_agent, created_at, last_seen_at, expires_at) "
+            "VALUES (:u, :h, :c, :ip, :ua, :now, :now, :exp)"
         ),
         {
             "u": user_id, "h": _hash(token), "c": csrf, "ip": client_ip(request),
             "ua": (request.headers.get("user-agent") or "")[:300],
-            "now": timeutil.now(), "exp": timeutil.now(hours=s.session_absolute_hours), "sa": sindicato_ativo_id,
+            "now": timeutil.now(), "exp": timeutil.now(hours=s.session_absolute_hours),
         },
     )
     return token, csrf
@@ -76,17 +71,10 @@ def resolve_session(request: Request, db: Connection) -> SessionUser | None:
     s = get_settings()
     row = db.execute(
         text(
-            "SELECT s.id, s.csrf_token, s.last_seen_at, u.id AS uid, u.username, u.role, u.must_change_password, "
-            "       CASE WHEN u.role = 'superadmin' THEN sa.id ELSE us.id END AS sid, "
-            "       CASE WHEN u.role = 'superadmin' THEN sa.nome ELSE us.nome END AS snome, "
-            "       CASE WHEN u.role = 'superadmin' THEN sa.slug ELSE us.slug END AS sslug "
+            "SELECT s.id, s.csrf_token, s.last_seen_at, u.id AS uid, u.username, u.role, u.must_change_password "
             "FROM sessions s JOIN users u ON u.id = s.user_id "
-            "LEFT JOIN sindicatos us ON us.id = u.sindicato_id "
-            "LEFT JOIN sindicatos sa ON sa.id = s.sindicato_ativo_id AND sa.ativo = 1 "
             "WHERE s.token_hash = :h AND s.revoked_at IS NULL AND s.expires_at > :now "
-            "AND s.last_seen_at > :idle AND u.is_active = 1 "
-            # falha fechada: quem não é superadmin precisa ter sindicato E ele precisa estar ativo
-            "AND (u.role = 'superadmin' OR (us.id IS NOT NULL AND us.ativo = 1))"
+            "AND s.last_seen_at > :idle AND u.is_active = 1"
         ),
         {"h": _hash(token), "now": timeutil.now(), "idle": timeutil.now(minutes=-s.session_idle_minutes)},
     ).mappings().first()
@@ -97,8 +85,7 @@ def resolve_session(request: Request, db: Connection) -> SessionUser | None:
         {"i": row["id"], "now": timeutil.now(), "cut": timeutil.now(seconds=-60)},
     )
     db.commit()
-    return SessionUser(row["id"], row["csrf_token"], row["uid"], row["username"], row["role"], bool(row["must_change_password"]),
-                       row["sid"], row["snome"], row["sslug"])
+    return SessionUser(row["id"], row["csrf_token"], row["uid"], row["username"], row["role"], bool(row["must_change_password"]))
 
 
 def check_csrf(request: Request, user: SessionUser) -> None:
