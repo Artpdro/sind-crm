@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from "react"
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { api, apiUpload, ApiError, baixar } from "../api";
 import { ehAdmin, podeEscrever, useAuth } from "../auth";
+import CalculadoraJuros from "../components/CalculadoraJuros";
 import Financeiro from "../components/Financeiro";
 import RelatorioDebitos from "../components/RelatorioDebitos";
 import ReceitaBadge, { portePorExtenso } from "../components/ReceitaBadge";
@@ -189,6 +190,7 @@ export default function EmpresaPerfil() {
               {h.situacao_resultante && <span className="badge" style={{ background: "#34312c" }}>Situação: {h.situacao_resultante}</span>}</li>))}</ol>)}
       </article>
       </>)}
+      <CalculadoraJuros key={e.id} />
     </section>
   );
 }
