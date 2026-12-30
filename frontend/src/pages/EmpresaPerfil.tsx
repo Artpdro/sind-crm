@@ -190,7 +190,7 @@ export default function EmpresaPerfil() {
               {h.situacao_resultante && <span className="badge" style={{ background: "#34312c" }}>Situação: {h.situacao_resultante}</span>}</li>))}</ol>)}
       </article>
       </>)}
-      <CalculadoraJuros key={e.id} />
+      {admin && <CalculadoraJuros key={e.id} />}
     </section>
   );
 }
